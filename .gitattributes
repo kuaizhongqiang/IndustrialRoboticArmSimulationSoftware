@@ -1,0 +1,102 @@
+# ==============================================================================
+# 工业机械臂仿真软件 — Git 属性
+#
+# 目的：
+#   1. 统一换行符，避免跨平台 diff 噪声；
+#   2. 让 Git 正确识别文本/二进制，避免二进制文件被当文本合并损坏；
+#   3. 为后续接入 Git LFS 预留位置（默认未启用）。
+# ==============================================================================
+
+# 默认：自动探测文本文件，仓库与工作区统一为 LF
+# （显式 eol=lf 避免 Windows 上 core.autocrlf 造成的批量换行改写与 diff 噪声）
+* text=auto eol=lf
+
+# ------------------------------------------------------------------------------
+# 文本文件（参与 diff）
+# ------------------------------------------------------------------------------
+*.cs        text diff=csharp
+*.shader    text
+*.hlsl      text
+*.cginc     text
+*.compute   text
+*.asmdef    text
+*.json      text
+*.md        text
+*.txt       text
+*.xml       text
+*.yml       text
+*.yaml      text
+*.gitignore text
+*.gitattributes text
+
+# Unity 序列化资产为 YAML 文本，可按文本 diff
+*.unity     text
+*.prefab    text
+*.asset     text
+*.mat       text
+*.meta      text
+*.anim      text
+*.controller text
+*.physicMaterial text
+*.uxml      text
+*.uss       text
+
+# ------------------------------------------------------------------------------
+# 二进制文件（禁止换行符转换与文本合并）
+# ------------------------------------------------------------------------------
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.bmp       binary
+*.tga       binary
+*.tif       binary
+*.tiff      binary
+*.psd       binary
+*.exr       binary
+*.hdr       binary
+*.ico       binary
+*.icns      binary
+*.fbx       binary
+*.obj       binary
+*.blend     binary
+*.3ds       binary
+*.dae       binary
+*.wav       binary
+*.mp3       binary
+*.ogg      binary
+*.mp4       binary
+*.webm      binary
+*.mov       binary
+*.ttf       binary
+*.otf       binary
+*.dll       binary
+*.so        binary
+*.dylib     binary
+*.exe       binary
+*.pdb       binary
+*.zip       binary
+*.7z        binary
+*.unitypackage binary
+*.db        binary
+
+# ------------------------------------------------------------------------------
+# Unity YAML 合并驱动（可选，需本机先配置）
+#
+# 前置条件：安装 Tuanjie/Unity 后执行一次全局配置
+#   git config --global merge.unityyamlmerge.name  "Unity SmartMerge"
+#   git config --global merge.unityyamlmerge.driver "\"<UnityEditor>/Data/Tools/UnityYAMLMerge\" merge -p %O %A %B %L %P"
+#
+# 配置完成后，去掉下面各行的注释即可启用场景/预制体的三方合并：
+# *.unity    merge=unityyamlmerge eol=lf
+# *.prefab   merge=unityyamlmerge eol=lf
+# *.asset    merge=unityyamlmerge eol=lf
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# Git LFS（可选，资源二进制超过约 50 MB 时再启用）
+#
+# 前置条件：git lfs install；然后执行
+#   git lfs track "*.fbx" "*.png" "*.wav" "*.mp4"
+# 并将生成/更新的 .gitattributes 一并提交。
+# ------------------------------------------------------------------------------
