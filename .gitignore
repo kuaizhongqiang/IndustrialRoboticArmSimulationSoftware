@@ -86,6 +86,9 @@ crashlytics-build.properties
 *.blend2
 *.fbm/
 
+# 机型源文件：由 Tools/fetch_abb_models.py 按固定 commit 抓取，可随时重建
+/Tools/robot_sources/
+
 # 临时文件
 *.tmp
 *.bak
@@ -93,6 +96,14 @@ crashlytics-build.properties
 *.rej
 ~$*
 ~UnityDirMonSyncFile~*
+
+# ------------------------------------------------------------------------------
+# NuGetForUnity（Packages/com.github-glitchenzo.nugetforunity）
+# ------------------------------------------------------------------------------
+# 还原出来的包体积大且可重建；依赖声明必须入库
+/Assets/Packages/
+*.nupkg
+# NuGet.config 与 packages.config 是依赖声明，不忽略
 
 # ------------------------------------------------------------------------------
 # 操作系统

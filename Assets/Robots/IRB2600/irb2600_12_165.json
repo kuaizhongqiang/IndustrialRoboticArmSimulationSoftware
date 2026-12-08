@@ -1,0 +1,258 @@
+{
+  "schema_version": "1.0",
+  "model_id": "ABB_IRB2600_12_165",
+  "display_name": "ABB IRB 2600-12/1.65",
+  "manufacturer": "ABB",
+  "variant": "12 kg / 1.65 m",
+  "source": {
+    "urdf": "ros-industrial/abb@45f4769",
+    "manual": null,
+    "cad": null,
+    "inertia_note": "上游包未提供惯性参数，质量/质心/惯量待补，不得以默认值代替",
+    "mass_check": {
+      "sum_link_kg": null,
+      "total_kg": null,
+      "deviation_pct": null,
+      "verified": false
+    },
+    "pending": [
+      "total_mass_kg",
+      "repeatability_mm",
+      "links[].mass_kg",
+      "links[].com_m",
+      "links[].inertia_kgm2",
+      "joints[].max_acceleration_deg_s2",
+      "joints[].max_jerk_deg_s3"
+    ],
+    "generated_by": "Tools/urdf2config.py"
+  },
+  "rated_payload_kg": 12.0,
+  "total_mass_kg": null,
+  "repeatability_mm": null,
+  "joints": [
+    {
+      "index": 0,
+      "name": "J1",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.445
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_deg": -179.9998479605043,
+      "max_deg": 179.9998479605043,
+      "max_velocity_deg_s": 174.9813106329534,
+      "max_acceleration_deg_s2": null,
+      "max_jerk_deg_s3": null
+    },
+    {
+      "index": 1,
+      "name": "J2",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "origin_xyz": [
+        0.15,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_deg": -154.98508358288768,
+      "max_deg": 94.99640243269049,
+      "max_velocity_deg_s": 174.9813106329534,
+      "max_acceleration_deg_s2": null,
+      "max_jerk_deg_s3": null
+    },
+    {
+      "index": 2,
+      "name": "J3",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.7
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_deg": -154.98508358288768,
+      "max_deg": 75.00017538262476,
+      "max_velocity_deg_s": 174.9813106329534,
+      "max_acceleration_deg_s2": null,
+      "max_jerk_deg_s3": null
+    },
+    {
+      "index": 3,
+      "name": "J4",
+      "type": "revolute",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.115
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_deg": -399.9818367808277,
+      "max_deg": 399.9818367808277,
+      "max_velocity_deg_s": 359.9893826806963,
+      "max_acceleration_deg_s2": null,
+      "max_jerk_deg_s3": null
+    },
+    {
+      "index": 4,
+      "name": "J5",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "origin_xyz": [
+        0.795,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_deg": -119.97736230039438,
+      "max_deg": 119.97736230039438,
+      "max_velocity_deg_s": 359.9893826806963,
+      "max_acceleration_deg_s2": null,
+      "max_jerk_deg_s3": null
+    },
+    {
+      "index": 5,
+      "name": "J6",
+      "type": "revolute",
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "origin_xyz": [
+        0.085,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "min_deg": -399.9818367808277,
+      "max_deg": 399.9818367808277,
+      "max_velocity_deg_s": 500.02026781066945,
+      "max_acceleration_deg_s2": null,
+      "max_jerk_deg_s3": null
+    }
+  ],
+  "links": [
+    {
+      "index": 0,
+      "name": "base_link",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    },
+    {
+      "index": 1,
+      "name": "link1",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    },
+    {
+      "index": 2,
+      "name": "link2",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    },
+    {
+      "index": 3,
+      "name": "link3",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    },
+    {
+      "index": 4,
+      "name": "link4",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    },
+    {
+      "index": 5,
+      "name": "link5",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    },
+    {
+      "index": 6,
+      "name": "link6",
+      "mass_kg": null,
+      "com_m": null,
+      "inertia_kgm2": null
+    }
+  ],
+  "tool": {
+    "name": "Flange",
+    "flange_to_tcp_xyz": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "flange_to_tcp_rpy": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "payload_mass_kg": 0.0,
+    "payload_com_m": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "visual": {
+    "mesh_root": "Meshes/",
+    "material": "Materials/IRB2600_Body.mat"
+  }
+}

@@ -9,10 +9,12 @@
 | 项目 | 工业机械臂仿真软件（Industrial Robotic Arm Simulation） |
 | 阶段 | 一阶段：单臂 6 轴 + 刚体动力学仿真；多臂预留 |
 | 引擎 | Tuanjie 1.10.4（Unity API 兼容 2022.3.62t16） |
-| 渲染 | URP 14.2.0-t1 / UGUI / TextMeshPro 3.0.9 |
-| 平台 | Windows x64 桌面 |
+| 渲染 | URP 14.2.0-t1（引擎只渲染三维画面，**不含业务 UI**） |
+| 界面 | Web 前端：Vite 5 + TypeScript 5.6，**零运行时依赖**（无 React/Vue） |
+| 平台 | 浏览器 WebGL 2.0 为主；Electron 桌面外壳次之（复用同一份 `web/dist`） |
+| CLI | 内核 CLI（复用 `Robo.Core` 无头仿真）+ 本地控制通道（Editor / Standalone） |
 | 版本库 | Git，主分支 `main` |
-| 手册版本 | v1.2（2026-12-08） |
+| 手册版本 | v1.3（2026-12-08） |
 
 ---
 
@@ -62,7 +64,7 @@ agent 若认为需要新规则，**不要**写进自己的入口文件，而应�
 
 用 Unity 兼容引擎复现工业机械臂的**运动学、动力学与作业流程**，用于离线验证节拍、可达性、奇异性与关节力矩，不追求电机级/柔体级精度（保真等级 **L1 刚体动力学**）。
 
-已明确**不做**：柔体与热效应、电机驱动级建模、多机协同、真实控制器通讯、VR。
+已明确**不做**：柔体与热效应、电机驱动级建模、多机协同、真实控制器通讯、VR / AR（含 WebXR 与头显）、**Unity 内的业务界面**（面板、图表、表单一律在 Web 前端，禁止用 UGUI / UI Toolkit 另起一套）。
 
 用户角色：工艺/集成工程师（验证可达性与节拍）、教学与售前（演示与讲解）。
 
@@ -79,27 +81,42 @@ agent 若认为需要新规则，**不要**写进自己的入口文件，而应�
 | AR-05 | 运动学与动力学**自研**（解析 IK、RNEA）；Unity 物理只允许做**无状态碰撞查询**（`Overlap*` / `ComputePenetration`），禁止用刚体+关节驱动机械臂。 |
 | AR-06 | 禁止使用 `MeshCollider` 做机器人连杆碰撞体；只用 Capsule / Box / Sphere。 |
 | AR-07 | 跨模块通信只走 `ISimulationEventBus` 的强类型事件；禁止 `static event`、禁止模块间直接持有对方实现类。 |
-| AR-08 | 分层依赖单向：L1 应用 → L2 实例 → L3 世界 → L4 数据基础；同层只能依赖对方 `Abstractions`；L4 不得引用上层。 |
+| AR-08 | 分层依赖单向：L1 表现（Web）→ L2 接入（桥 / CLI）→ L3 应用 → L4 机器人实例 → L5 仿真世界 → L6 数据基础；同层只能依赖对方 `Abstractions`；L6 不得引用上层。 |
 | AR-09 | 确定性：实例按 `robotId` 升序处理；子步内相位顺序固定为 运动 → FK → 碰撞 → 动力学 → 遥测 → 事件；禁止 `Parallel.For`、禁止依赖字典遍历顺序、随机数只来自带种子的 `IRandomSource`。 |
 | AR-10 | 机型参数（DH、限位、质量、惯量、工具）一律来自 JSON 配置；**禁止把任何机型参数硬编码进 C#**。 |
 | AR-11 | 所有对外数据单位：长度 m、角度 rad（导出边界转 mm / deg）；坐标系 Z-up 右手系，RPY 为 Z-Y-X，关节顺序 J1–J6。 |
 | AR-12 | 遥测缓冲区默认 200 000 采样；溢出时**停止并告警**，不得静默丢弃。 |
+| AR-13 | WebGL 约束：仿真不得依赖 `Thread` / `Task.Run` / `SharedArrayBuffer`；禁止 `System.IO` 直写（导出产出字节流，由页面 Blob 下载或 CLI 落盘）；长计算必须切分到子步。 |
+| AR-14 | 桥规则：引擎与页面之间只传 JSON 信封（`v`/`type`/`id`/`payload`）；命令必带 `id` 且必回执；上行连续量 ≥50 ms 合并，禁止逐帧发送；新增/修改消息先改 `contracts/bridge.json` 再生成 C# 与 TS 类型，禁止手改生成物。 |
+| AR-15 | UI 边界：业务界面只在 `web/`；引擎侧禁止新增 `Canvas`、`TextMeshPro`、面板脚本或任何业务文案。引擎只上报状态与接收命令。 |
 
 ## 4. 目录结构与文档地图
 
 ```
 Assets/                  # 引擎资产（.meta 必须入库）
-  Scenes/                # 场景
+  Scenes/                # 场景（RobotPreview.scene = 机型预览）
   Settings/              # URP 管线资产
   Icons/                 # 应用图标：AppIcon.ico（7 尺寸）+ AppIcon_1024.png
+  Robots/                # 机型：IRB1200/、IRB2600/（Meshes、Materials、Prefab、配置 JSON）
+  Editor/                # 编辑器工具（RobotPrefabBuilder：网格+碰撞+材质 → Prefab）
+  Shaders/               # 自研 shader（HDRPStandard 材质家族）
+  Plugin/                # 第三方插件（HighlightPlus、ShinySSRR）
+  Metal Cubicmap V1/     # 第三方 cubemap 贴图
   Scripts/               # 计划：Core / Robot / World / Telemetry / App（尚未创建）
 ProjectSettings/         # 工程配置（入库）
 Packages/                # manifest.json / packages-lock.json（入库）
+web/                     # 浏览器前端（Vite + TypeScript，零运行时依赖）
+                         #   src/{app,unity,stores,views,ui,styles,config}
+                         #   contracts/  = 由 contracts/bridge.json 生成，禁止手改
+cli/                     # CLI：内核无头仿真 + 本地控制通道（引用 Robo.Core）
+contracts/               # bridge.json —— 桥消息唯一真源
+BuildTools/WebGL/        # WebGL 构建与发布脚本的输出目录（产物不入库）
 docs/                    # 设计与需求文档（入库，唯一设计真源）
 .agents/                 # 全 agent 共享技能（README.md + skills/*/SKILL.md）
-Tools/                   # 计划：urdf2config.py、blender_stl2fbx.py 等
+Tools/                   # 机型资源管线（README.md、build_models.py 等）
 AGENTS.md                # 本文件（规则唯一真源）
 LICENSE                  # MIT
+THIRD_PARTY_NOTICES.md   # 第三方资产与许可登记
 ```
 
 `docs/` 阅读顺序（按任务选一条，不要全量通读）：
@@ -115,14 +132,17 @@ LICENSE                  # MIT
 | 排期/评估风险 | `docs/06-计划/阶段路线与里程碑.md`、`风险登记册.md` |
 | 未决问题 | `docs/07-参考/参考资料与待确认事项.md` |
 
-文档编号规则：`FR-M<n>-<nn>` 功能需求（73 条）、`NFR-<类别>-<nn>`（16 条）、`DR-<nn>`（5 条）、`ERR-<模块>-<三位>`（24 个）。**编号一经发布不得复用或重排**。
+文档编号规则：`FR-M<n>-<nn>` 功能需求（89 条，M1–M12）、`NFR-<类别>-<nn>`（23 条）、`DR-<nn>`（5 条）、`ERR-<模块>-<三位>`（24 个）。**编号一经发布不得复用或重排**。
 
 ## 5. 开发与校验
 
 ### 5.1 环境
 
 - 编辑器：Tuanjie 1.10.4（路径示例 `D:/Unity/2022.3.62t16/Editor/Tuanjie.exe`）
-- 无独立构建脚本；编译与资产导入由编辑器完成。
+- 引擎侧：编译与资产导入由编辑器完成。
+- 前端：Node ≥ 20；`npm run dev` / `build` / `typecheck` / `test`（Vite + Vitest）
+- 契约：`node Tools/verify-contract.mjs`（C# 与 TS 生成物一致性门禁）
+- CLI：`dotnet run --project cli -- model validate <path>`（内核无头，不依赖编辑器）
 
 ### 5.2 修改代码/资产后的校验顺序
 
@@ -192,7 +212,7 @@ git switch main && git pull
 5. 禁止魔法数字：阈值集中在 `SimConstants` / `Tolerances`，并注明来源。
 6. 每个 `public` 成员写 XML 注释（`<summary>`、`<param>`、`<returns>`、单位）。
 7. 日志分级与模块前缀（`[M02]`），热路径禁止字符串拼接日志。
-8. 中文 TMP 文本若出现方块/空白，需配置 Noto Sans SC 字体回退后再排查其他原因。
+8. 中文文案只在 Web（`web/src/config/strings.ts`）；引擎不承载业务文案。若调试叠层出现方块，才按 TMP 字体回退排查。
 9. 新增第三方依赖必须先确认（写进本文件第 9 节待办），不得静默引入。
 
 ## 7. 测试与验收
@@ -202,6 +222,9 @@ git switch main && git pull
 - 动力学验证必须用**两连杆解析解**做基准；逆解必须做正解回代（位置误差 ≤ 1e-9 m 级）。
 - 确定性验证：同输入两次运行 CSV 哈希一致；30/60/120 FPS 下轨迹一致；单步与连续运行结果一致。
 - 性能门槛：单子步 ≤ 4 ms，单帧仿真 ≤ 8 ms，FK ≤ 1 μs，IK ≤ 10 μs，RNEA ≤ 20 μs。
+- Web 端：Vitest 覆盖状态机、格式化与命令超时；Playwright 覆盖"加载 → 就绪 → 单步 → 导出"主路径。
+- 契约门禁：`Tools/verify-contract.mjs` 必须在本地与 CI 通过（C#/TS 生成物与 `contracts/bridge.json` 一致）。
+- 跨端一致：CLI 与界面导出同一工况的 CSV 必须逐位一致（FR-M12-06）。
 - 判定细节与验收用例见 `docs/05-工程/测试与验收策略.md`。
 
 ## 8. 明确禁止
@@ -212,21 +235,34 @@ git switch main && git pull
 4. 在仿真主路径使用 `float`、`Parallel.For`、LINQ 每帧查询、字典遍历决定执行顺序。
 5. 用 `MeshCollider`、用刚体关节链假装机械臂动力学。
 6. 提交 `Library/`、`Temp/`、`Logs/`、`.codely-cli/`、`*.csproj`、`*.sln`。
-7. 未经确认更换渲染管线、UI 框架（UGUI → UI Toolkit）或引擎版本。
+7. 未经确认更换渲染管线、界面技术栈（Web → 框架）或引擎版本。
 8. 把规则写进本文件之外的任何 agent 手册。
+9. 在 Unity 内新增业务 UI（`Canvas`、`TextMeshPro`、面板脚本）或把业务文案写进引擎。
+10. 绕过 `contracts/bridge.json` 直接拼 JSON 字段，或手改生成物（`BridgeProtocol.g.cs`、`web/contracts/index.ts`）。
+11. 在 WebGL 目标路径使用 `Thread` / `Task.Run` / `System.IO` 直写文件。
+12. 提交 `BuildTools/WebGL/` 下的构建产物（`*.wasm` / `*.data` / `*.framework.js` / `*.loader.js`）。
 
 ## 9. 当前状态与下一步
 
-**已完成**：`docs/` 全套 V0.2 文档（26 篇）、仓库初始化与首次提交、忽略规则。
+**已完成**：`docs/` 全套文档 28 篇（2026-12-08 形态决议：浏览器 Web 应用、界面移出引擎、新增 M11 桥接与 M12 CLI；FR 89 / NFR 23）、仓库初始化与首次提交、忽略规则、两台首期机型（IRB 1200-5/0.9、IRB 2600-12/1.65）的网格/材质/Prefab/配置 JSON 与离线管线（`Tools/`）。
 
-**代码状态**：`Assets/Scripts/` 尚未创建，无任何业务代码。
+**代码状态**：`Assets/Scripts/` 尚未创建，无业务代码；仅有编辑器工具 `Assets/Editor/RobotPrefabBuilder.cs`。
+
+**机型数据状态**：
+
+- 关节链、限位、速度：取自 `ros-industrial/abb@45f4769`（Apache-2.0），已落库。
+- IRB 1200-5/0.9 惯性：上游包按网格体积估算，7 段质量合计 54.13004 kg，可直接用于 M04。
+- IRB 2600-12/1.65 惯性：上游包**未提供**，JSON 中为 `null` 并列入 `source.pending`；M04 接入前必须补齐。
+- 整机质量、重复定位精度：厂商手册未归档，保持 `null`。
 
 **下一步（按 `docs/06-计划/阶段路线与里程碑.md` §2.2 WBS 顺序）**：
 
 1. 1.1–1.5：建立 `Assets/Scripts/{Core,Robot,World,Telemetry,App}` 与 asmdef、`SimConstants` / `Tolerances` / `ErrorCodes`、`Double3` / `Matrix3` / `QuaternionD`、`ISimulationEventBus`、`SimulationClock` / `RobotInstanceRegistry`、测试框架与 `TestModels`。
-2. 运动学（M02）→ 动力学（M04）→ 时钟（M09）→ 碰撞（M05）→ 轨迹（M03）→ 示教（M06）→ 遥测（M08）→ 界面（M10）→ 工况（M07）→ 模型（M01）。
+2. 接入层：`contracts/bridge.json` + 生成器 + 门禁 → M11 桥（`.jslib` + `BridgeHub`）→ Web 外壳（加载、就绪判据、命令超时）。
+3. CLI：内核 CLI 复用 `Robo.Core`，先落 `model validate` 与 `sim run`，再做控制通道。
+4. 仿真链：运动学（M02）→ 动力学（M04）→ 时钟（M09）→ 碰撞（M05）→ 轨迹（M03）→ 示教（M06）→ 遥测（M08）→ M10 面板 → 工况（M07）→ 模型（M01）。
 
-**阻塞项**：无真实机型参数（全部 `TBD`）；4 层 10 模块的具体归属为推导结果，若与原始定义不符只需改 `docs/02-架构/总体架构设计.md` §2。待确认问题 Q-01～Q-10 见 `docs/07-参考/参考资料与待确认事项.md`，**在获得答复前不要替用户决定**。
+**阻塞项**：IRB 2600 缺惯性参数；整机质量与重复定位精度待手册（`docs/07-参考/参考资料与待确认事项.md` Q-01～Q-10），**在获得答复前不要替用户决定**。
 
 ## 10. 自检清单（提交前逐条确认）
 

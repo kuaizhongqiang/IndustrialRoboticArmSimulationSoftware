@@ -1,0 +1,68 @@
+# Tools — 机型资源管线
+
+把厂商/开源机型描述转成 Unity 可加载资产的离线工具链。全部脚本为纯 Python 3.12
+标准库或 Blender 内嵌 Python，可重复执行，不产生随机差异。
+
+## 前置
+
+| 依赖 | 要求 |
+| --- | --- |
+| Python | 3.10+（实测 3.12） |
+| Blender | 5.x（实测 5.3.0），默认路径 `D:\Blender\blender.exe` |
+| 网络 | 首次抓取源文件时需要；之后可用 `--check` 离线校验 |
+
+## 一条命令构建
+
+```powershell
+python Tools\build_models.py            # 两台机型
+python Tools\build_models.py IRB1200    # 只做一台
+```
+
+输出：
+
+```
+Assets/Robots/<机型>/Meshes/{base,link1..link6}.fbx
+Assets/Robots/<机型>/<variant>.json
+```
+
+Prefab、材质与碰撞体由 Unity 菜单 **Tools → Robots → Build Robot Prefabs** 生成
+（实现见 `Assets/Editor/RobotPrefabBuilder.cs`）。
+
+## 脚本职责
+
+| 脚本 | 职责 |
+| --- | --- |
+| `fetch_abb_models.py` | 按固定 commit 抓取 xacro + 视觉/碰撞网格到 `Tools/robot_sources/`（不入库），并写 `_sources.json` 记录 URL/size/sha256 |
+| `collada2obj.py` | COLLADA → OBJ，仅搬运几何（Blender 5.x 无 COLLADA 导入器） |
+| `mesh_stats.py` | 统计 OBJ/STL 的三角面数与包围盒，用于跨格式对账 |
+| `blender_mesh2fbx.py` | 单网格 → FBX：X 镜像、顶点焊接、减面、自动平滑、拓扑体检 |
+| `urdf2config.py` | xacro → 机型 JSON（M01 结构）；缺失参数写 `null` 并进 `source.pending` |
+| `build_models.py` | 串起以上步骤，并按三角面预算分配减面目标 |
+
+## 关键约定（改动前必读）
+
+1. **坐标系**：Unity 网格坐标 = `(x, z, -y)`，由 `blender_mesh2fbx.py` 的 X 镜像与
+   FBX/Unity 各自的轴向转换叠加得到。该映射是纯旋转，模型不会左右翻转；
+   Prefab 中的关节位置用同一映射（`RobotPrefabBuilder.ToUnity`）。
+2. **必须先焊接再做减面**。STL 与自研 OBJ 都是"每三角形独立顶点"的三角汤，
+   直接 `Decimate` 会开出大量孔洞（实测某连杆边界边 21 910/25 002）。
+   焊接后正常值为 0–230。
+3. **不要用 EdgeSplit**。它会把顶点物理切开，制造人为边界边；用
+   `shade_auto_smooth` 保留拓扑。
+4. **上游数据缺陷要显式修正并留痕**：IRB 2600 的 `link_6` 视觉网格偏大 10 倍，
+   以碰撞网格为准缩放，并在 `build_models.py` 与 `THIRD_PARTY_NOTICES.md` 记录。
+5. **不补默认值**：质量、惯量、限位等缺失一律留空，不得猜测。
+
+## 自检
+
+```powershell
+python Tools\mesh_stats.py Tools\robot_sources\irb1200_5_90\collision\link_1.stl
+```
+
+`build_models.py` 会在每个连杆的 `RESULT` 行输出拓扑指标：
+
+```
+RESULT|<名>|tris_in=..|tris_out=..|verts=<焊接前>-><焊接后>|edges=..|boundary=..|non_manifold=..|blender_min=..|blender_max=..
+```
+
+`boundary` 超过 `max(50, 边数 2%)` 时会打印 `WARN`，提示可能破面。

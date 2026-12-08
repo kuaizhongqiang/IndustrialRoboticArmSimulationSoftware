@@ -22,6 +22,12 @@
       },
       "url": "https://packages.tuanjie.cn"
     },
+    "com.github-glitchenzo.nugetforunity": {
+      "version": "file:com.github-glitchenzo.nugetforunity",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.unity.burst": {
       "version": "1.8.30-t2",
       "depth": 1,
