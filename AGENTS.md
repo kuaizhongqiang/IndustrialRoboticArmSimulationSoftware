@@ -12,7 +12,7 @@
 | 渲染 | URP 14.2.0-t1 / UGUI / TextMeshPro 3.0.9 |
 | 平台 | Windows x64 桌面 |
 | 版本库 | Git，主分支 `main` |
-| 手册版本 | v1.1（2026-12-08） |
+| 手册版本 | v1.2（2026-12-08） |
 
 ---
 
@@ -46,6 +46,15 @@ agent 若认为需要新规则，**不要**写进自己的入口文件，而应�
 
 1. 在回复中说明"建议新增规则 X，理由 Y"；
 2. 等人工确认后由人工写入本文件。
+
+### 1.4 全 agent 共享目录 `.agents/`
+
+`.agents/` 是与工具无关的共享位置，任何 agent 都可读取；其中 `skills/<name>/SKILL.md` 存放**可执行的操作手册**（步骤、命令、故障排查），索引见 `.agents/README.md`。
+
+- **授权例外**：技能允许包含操作步骤与命令，这是唯一允许"写正文"的 agent 手册形态。
+- **边界**：技能只写"怎么做"，规则一律引用本文件编号（如 `AR-03`、§5.4），不得重述规则正文；冲突以本文件为准。
+- 现有技能：`dual-repo-commit`（双仓库提交与 PR 门禁流程）。
+- agent 入口文件（`CLAUDE.md`、`.cursorrules` 等）仍遵守 §1.2，只能是指针。
 
 ---
 
@@ -87,8 +96,10 @@ Assets/                  # 引擎资产（.meta 必须入库）
 ProjectSettings/         # 工程配置（入库）
 Packages/                # manifest.json / packages-lock.json（入库）
 docs/                    # 设计与需求文档（入库，唯一设计真源）
+.agents/                 # 全 agent 共享技能（README.md + skills/*/SKILL.md）
 Tools/                   # 计划：urdf2config.py、blender_stl2fbx.py 等
-AGENTS.md                # 本文件
+AGENTS.md                # 本文件（规则唯一真源）
+LICENSE                  # MIT
 ```
 
 `docs/` 阅读顺序（按任务选一条，不要全量通读）：
