@@ -51,6 +51,18 @@
 
 > 待办：上述三项 Asset Store 资产的购买凭证/EULA 尚未归档，商用发布前需补齐。
 
+### 2.1 AI 生成的 PBR 贴图
+
+| 项 | 内容 |
+| --- | --- |
+| 生成工具 | TJGenerators（Generator MCP），模型 `doubao-seedream-5-5-261028` |
+| 产物 | 白色工业喷漆金属、深灰铸件金属两张 2048² 无缝底图 |
+| 派生 | `Tools/pbr_texture_pipeline.py` 做无缝化、低频压平、法线/MaskMap 派生 |
+| 位置 | `Assets/Robots/Common/Textures`（BaseMap / NormalMap / MaskMap 共 6 张） |
+| 许可 | AI 生成内容，不包含第三方版权素材；随本仓库按 MIT 发布 |
+
+生成参数与视觉验证结论见 `docs/04-物理与数据/机型建模管线.md` §11.8。
+
 ---
 
 ## 3. 构建期工具（不随仓库分发）

@@ -61,8 +61,9 @@ namespace RoboSim.EditorTools
         {
             public string Name;
             public string ConfigPath;
-            public Color BodyColor;
-            public Color DarkColor;
+            /// <summary>白底图的乘法调色系数；1 表示保持贴图原色。</summary>
+            public Color BodyTint;
+            public Color DarkTint;
         }
 
         static readonly ModelTarget[] Targets =
@@ -71,15 +72,16 @@ namespace RoboSim.EditorTools
             {
                 Name = "IRB1200",
                 ConfigPath = "Assets/Robots/IRB1200/irb1200_5_90.json",
-                BodyColor = new Color(0.88f, 0.88f, 0.85f),
-                DarkColor = new Color(0.12f, 0.12f, 0.13f),
+                BodyTint = Color.white,
+                DarkTint = Color.white,
             },
             new ModelTarget
             {
                 Name = "IRB2600",
                 ConfigPath = "Assets/Robots/IRB2600/irb2600_12_165.json",
-                BodyColor = new Color(0.80f, 0.33f, 0.06f),
-                DarkColor = new Color(0.15f, 0.15f, 0.15f),
+                // ABB 橙 (0.80, 0.33, 0.06) ÷ 白底图均值 0.855：sRGB 域近似等于直接相乘。
+                BodyTint = new Color(0.936f, 0.386f, 0.070f),
+                DarkTint = Color.white,
             },
         };
 
@@ -145,10 +147,24 @@ namespace RoboSim.EditorTools
 
         static void CreateMaterials()
         {
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            Shader lit = Shader.Find("IRB/HDRP Standard/Lit");
             if (lit == null)
             {
-                Debug.LogError("[M01] 找不到 Universal Render Pipeline/Lit，材质会显示为紫色");
+                Debug.LogError("[M01] 找不到 IRB/HDRP Standard/Lit，材质会显示为紫色");
+                return;
+            }
+
+            const string texDir = "Assets/Robots/Common/Textures";
+            Texture2D bodyBase = LoadTexture($"{texDir}/RobotBody_BaseMap.png");
+            Texture2D bodyNormal = LoadTexture($"{texDir}/RobotBody_NormalMap.png");
+            Texture2D bodyMask = LoadTexture($"{texDir}/RobotBody_MaskMap.png");
+            Texture2D darkBase = LoadTexture($"{texDir}/RobotDark_BaseMap.png");
+            Texture2D darkNormal = LoadTexture($"{texDir}/RobotDark_NormalMap.png");
+            Texture2D darkMask = LoadTexture($"{texDir}/RobotDark_MaskMap.png");
+            if (bodyBase == null || bodyNormal == null || bodyMask == null
+                || darkBase == null || darkNormal == null || darkMask == null)
+            {
+                Debug.LogError($"[M01] PBR 贴图缺失，检查 {texDir}（先跑 Tools/pbr_texture_pipeline.py）");
                 return;
             }
 
@@ -156,12 +172,20 @@ namespace RoboSim.EditorTools
             {
                 string dir = $"Assets/Robots/{target.Name}/Materials";
                 Directory.CreateDirectory(dir);
-                CreateMaterial(lit, $"{dir}/{target.Name}_Body.mat", target.BodyColor, 0.15f, 0.55f);
-                CreateMaterial(lit, $"{dir}/{target.Name}_Dark.mat", target.DarkColor, 0.35f, 0.45f);
+                CreateMaterial(lit, $"{dir}/{target.Name}_Body.mat", target.BodyTint,
+                    bodyBase, bodyNormal, bodyMask, 1.0f);
+                CreateMaterial(lit, $"{dir}/{target.Name}_Dark.mat", target.DarkTint,
+                    darkBase, darkNormal, darkMask, 0.8f);
             }
         }
 
-        static void CreateMaterial(Shader shader, string path, Color color, float metallic, float smoothness)
+        static Texture2D LoadTexture(string path)
+        {
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static void CreateMaterial(Shader shader, string path, Color tint,
+            Texture baseMap, Texture normalMap, Texture maskMap, float normalScale)
         {
             // 原地更新而不是删除重建：删除会换掉 GUID，已引用它的 Prefab 会变成空材质（洋红）。
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -172,9 +196,19 @@ namespace RoboSim.EditorTools
             }
 
             material.shader = shader;
-            material.SetColor("_BaseColor", color);
-            material.SetFloat("_Metallic", metallic);
-            material.SetFloat("_Smoothness", smoothness);
+            material.SetTexture("_BaseMap", baseMap);
+            material.SetTexture("_NormalMap", normalMap);
+            material.SetTexture("_MaskMap", maskMap);
+            material.SetColor("_BaseColor", tint);
+            // MaskMap 里存的是绝对值：着色器按 metallic = mask.r * _Metallic、
+            // smoothness = mask.a * _Smoothness 取样，两个系数因此固定为 1，避免二次衰减。
+            material.SetFloat("_Metallic", 1f);
+            material.SetFloat("_Smoothness", 1f);
+            material.SetFloat("_OcclusionStrength", 1f);
+            material.SetFloat("_NormalScale", normalScale);
+            material.SetFloat("_Transmission", 0f);
+            material.SetFloat("_ClearCoatMask", 0f);
+            material.SetFloat("_ClearCoatSmoothness", 0f);
             EditorUtility.SetDirty(material);
         }
 

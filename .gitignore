@@ -116,3 +116,6 @@ crashlytics-build.properties
 ehthumbs.db
 Thumbs.db
 Desktop.ini
+
+# Pipeline scratch: AI texture sources, unwrapped FBX backups
+/Tools/.work/

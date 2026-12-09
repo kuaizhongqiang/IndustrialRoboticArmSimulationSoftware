@@ -9,6 +9,7 @@
 | --- | --- |
 | Python | 3.10+（实测 3.12） |
 | Blender | 5.x（实测 5.3.0），默认路径 `D:\Blender\blender.exe` |
+| Python 包 | `numpy`、`Pillow`（仅 UV 之后的贴图派生需要） |
 | 网络 | 首次抓取源文件时需要；之后可用 `--check` 离线校验 |
 
 ## 一条命令构建
@@ -38,6 +39,9 @@ Prefab、材质与碰撞体由 Unity 菜单 **Tools → Robots → Build Robot P
 | `blender_mesh2fbx.py` | 单网格 → FBX：X 镜像、顶点焊接、减面、自动平滑、拓扑体检 |
 | `urdf2config.py` | xacro → 机型 JSON（M01 结构）；缺失参数写 `null` 并进 `source.pending` |
 | `build_models.py` | 串起以上步骤，并按三角面预算分配减面目标 |
+| `blender_uv_unwrap.py` | 已有 FBX → 展开 UV 后导出：Smart UV Project + Pack Islands + 统一纹素密度 |
+| `build_uv.py` | 批量驱动 UV 展开；默认干跑到 `Tools/.work/unwrapped`，`--apply` 才覆盖 Assets |
+| `pbr_texture_pipeline.py` | AI 无缝底图 → BaseMap / NormalMap / MaskMap（HDRP Lit 通道约定） |
 
 ## 关键约定（改动前必读）
 
@@ -52,6 +56,11 @@ Prefab、材质与碰撞体由 Unity 菜单 **Tools → Robots → Build Robot P
 4. **上游数据缺陷要显式修正并留痕**：IRB 2600 的 `link_6` 视觉网格偏大 10 倍，
    以碰撞网格为准缩放，并在 `build_models.py` 与 `THIRD_PARTY_NOTICES.md` 记录。
 5. **不补默认值**：质量、惯量、限位等缺失一律留空，不得猜测。
+6. **UV 与贴图**：每个连杆独立展开（Smart UV Project 66°，岛间距 0.002），
+   按 1024 px/m 统一纹素密度，小零件有 5% UV 面积下限；UV 允许超出 0–1（贴图 Repeat）。
+   贴图集按表面类型放在 `Assets/Robots/Common/Textures`，不按机型复制。
+   MaskMap 存绝对值（R 金属度 / G AO / B detail / A 光滑度），材质里的
+   `_Metallic` / `_Smoothness` 因此固定为 1。
 
 ## 自检
 
