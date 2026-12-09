@@ -173,9 +173,9 @@ namespace RoboSim.EditorTools
                 string dir = $"Assets/Robots/{target.Name}/Materials";
                 Directory.CreateDirectory(dir);
                 CreateMaterial(lit, $"{dir}/{target.Name}_Body.mat", target.BodyTint,
-                    bodyBase, bodyNormal, bodyMask, 1.0f);
+                    bodyBase, bodyNormal, bodyMask, 0.35f);
                 CreateMaterial(lit, $"{dir}/{target.Name}_Dark.mat", target.DarkTint,
-                    darkBase, darkNormal, darkMask, 0.8f);
+                    darkBase, darkNormal, darkMask, 0.30f);
             }
         }
 

@@ -39,7 +39,7 @@ Prefab、材质与碰撞体由 Unity 菜单 **Tools → Robots → Build Robot P
 | `blender_mesh2fbx.py` | 单网格 → FBX：X 镜像、顶点焊接、减面、自动平滑、拓扑体检 |
 | `urdf2config.py` | xacro → 机型 JSON（M01 结构）；缺失参数写 `null` 并进 `source.pending` |
 | `build_models.py` | 串起以上步骤，并按三角面预算分配减面目标 |
-| `blender_uv_unwrap.py` | 已有 FBX → 展开 UV 后导出：Smart UV Project + Pack Islands + 统一纹素密度 |
+| `blender_uv_unwrap.py` | 已有 FBX → 展开 UV 后导出：Smart UV Project + Pack Islands + 统一纹素密度；可选 `--dissolve-angle` / `--smooth-angle` / `--rebuild-normals` 做共面合并、Beauty 重三角化与法线重建 |
 | `build_uv.py` | 批量驱动 UV 展开；默认干跑到 `Tools/.work/unwrapped`，`--apply` 才覆盖 Assets |
 | `pbr_texture_pipeline.py` | AI 无缝底图 → BaseMap / NormalMap / MaskMap（HDRP Lit 通道约定） |
 
@@ -61,6 +61,9 @@ Prefab、材质与碰撞体由 Unity 菜单 **Tools → Robots → Build Robot P
    贴图集按表面类型放在 `Assets/Robots/Common/Textures`，不按机型复制。
    MaskMap 存绝对值（R 金属度 / G AO / B detail / A 光滑度），材质里的
    `_Metallic` / `_Smoothness` 因此固定为 1。
+7. **法线贴图强度必须低**：`_NormalScale` 取 0.30–0.35，法线高度场截止 1.5 px。
+   取 1.0 且截止 3 px 时，近距离会出现 2–3 mm 的块状明暗，容易被误判为模型法线或
+   平滑阈值问题（排查记录见管线文档 §11.9）。
 
 ## 自检
 

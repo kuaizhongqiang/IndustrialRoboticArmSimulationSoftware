@@ -95,8 +95,8 @@ link4 53 172→8 829。未焊接时 link2 的边界边为 21 910/25 002（严重
 
 | 材质 | shader | BaseMap | NormalScale |
 | --- | --- | --- | --- |
-| `IRB1200_Body` | `IRB/HDRP Standard/Lit` | `RobotBody_*`（`_BaseColor` = 白） | 1.0 |
-| `IRB1200_Dark` | `IRB/HDRP Standard/Lit` | `RobotDark_*` | 0.8 |
+| `IRB1200_Body` | `IRB/HDRP Standard/Lit` | `RobotBody_*`（`_BaseColor` = 白） | 0.35 |
+| `IRB1200_Dark` | `IRB/HDRP Standard/Lit` | `RobotDark_*` | 0.30 |
 
 贴图集：`Assets/Robots/Common/Textures`，2048²，BaseMap（sRGB）/ NormalMap（法线）/
 MaskMap（R 金属度 / G AO / B detail / A 光滑度，线性）。
