@@ -24,9 +24,9 @@
 | V-05 | 质量校核 | 七段质量求和 | 54.13004 kg；整机质量手册值缺失，未判定偏差 |
 | V-06 | 工作空间 | 需 M02 | 未执行（阻塞于 M02） |
 | V-07 | 网格无破面 | Blender `bmesh` 统计边界边 / 非流形边 | 通过：边界边 0–8 条（见 §3） |
-| V-08 | 三角面数 | Unity 读回 | 44 948 ≤ 45 000 |
+| V-08 | 三角面数 | Unity 读回 | 44 939 ≤ 45 000 |
 | V-09 | 碰撞体 | 读回 Collider 类型 | 通过：7 个基本体，无 MeshCollider |
-| V-10 | 材质 | 读回 shader 与颜色 | 通过：URP Lit，渲染无洋红 |
+| V-10 | 材质与贴图 | 读回 shader 与贴图 | 通过：`IRB/HDRP Standard/Lit`，BaseMap / NormalMap / MaskMap 齐全，渲染无洋红 |
 | V-11 | FK 位姿 | 需 M02 | 未执行（阻塞于 M02） |
 | V-12 | 目录结构 | 人工核对 | 通过 |
 
@@ -74,12 +74,40 @@
 link4 53 172→8 829。未焊接时 link2 的边界边为 21 910/25 002（严重破面），
 焊接后降至 6/14 044 —— 这是本机型管线最关键的一条约束。
 
-## 4. 视觉证据
+## 4. UV 与 PBR 贴图（2026-12-09）
+
+7 个连杆在展开前均为 `mesh.uv.Length = 0`。执行 `python Tools/build_uv.py --apply` 后：
+
+| 连杆 | UV 岛 | UV 面积 | 顶点数（前 → 后） | 5% 下限 |
+| --- | --- | --- | --- | --- |
+| base | 501 | 0.078 | 5 284 → 6 835 | 否 |
+| link1 | 430 | 0.072 | 6 486 → 7 987 | 否 |
+| link2 | 447 | 0.092 | 6 626 → 8 523 | 否 |
+| link3 | 334 | 0.067 | 4 014 → 4 810 | 否 |
+| link4 | 573 | 0.050 | 6 597 → 8 463 | 是 |
+| link5 | 306 | 0.050 | 4 243 → 5 485 | 是 |
+| link6 | 38 | 0.050 | 720 → 805 | 是 |
+
+三角面与包围盒完全不变（`bounds_delta = 0`）；顶点数上升来自 UV 接缝处的顶点分裂，
+属正常现象。UV 无 NaN、无重叠，贴图按 Repeat 平铺。
+
+材质与贴图：
+
+| 材质 | shader | BaseMap | NormalScale |
+| --- | --- | --- | --- |
+| `IRB1200_Body` | `IRB/HDRP Standard/Lit` | `RobotBody_*`（`_BaseColor` = 白） | 1.0 |
+| `IRB1200_Dark` | `IRB/HDRP Standard/Lit` | `RobotDark_*` | 0.8 |
+
+贴图集：`Assets/Robots/Common/Textures`，2048²，BaseMap（sRGB）/ NormalMap（法线）/
+MaskMap（R 金属度 / G AO / B detail / A 光滑度，线性）。
+
+## 5. 视觉证据
 
 - 预览场景：`Assets/Scenes/RobotPreview.scene`（含两台机型，零位）
-- 截图：`screenshots/verify_robots.png`（开阴影）、`screenshots/verify_robots_noshadow.png`
+- 原始网格：`screenshots/verify_robots.png`（开阴影）、`screenshots/verify_robots_noshadow.png`
+- UV + PBR：`screenshots/verify_uv_pbr.png`、`screenshots/verify_uv_pbr_white.png`
 
-## 5. 未完成项
+## 6. 未完成项
 
 | 项 | 原因 | 解除条件 |
 | --- | --- | --- |

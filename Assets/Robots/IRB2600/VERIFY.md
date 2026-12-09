@@ -26,7 +26,7 @@
 | V-07 | 网格无破面 | Blender `bmesh` 统计 | 通过：边界边 0–230（见 §3） |
 | V-08 | 三角面数 | Unity 读回 | 58 604 ≤ 60 000 |
 | V-09 | 碰撞体 | 读回 Collider 类型 | 通过：7 个基本体，无 MeshCollider |
-| V-10 | 材质 | 读回 shader 与颜色 | 通过：URP Lit，渲染无洋红 |
+| V-10 | 材质与贴图 | 读回 shader 与贴图 | 通过：`IRB/HDRP Standard/Lit`，BaseMap / NormalMap / MaskMap 齐全，渲染无洋红 |
 | V-11 | FK 位姿 | 需 M02 | 未执行 |
 | V-12 | 目录结构 | 人工核对 | 通过 |
 
@@ -76,12 +76,35 @@
 0.034 × 0.063 × 0.063 m（法兰直径 63 mm）。按碰撞网格把视觉网格缩放至 1/10，
 见 `Tools/build_models.py` 的 `mesh_scale` 与 `THIRD_PARTY_NOTICES.md` §1。
 
-## 4. 视觉证据
+## 4. UV 与 PBR 贴图（2026-12-09）
+
+7 个连杆在展开前均为 `mesh.uv.Length = 0`。执行 `python Tools/build_uv.py --apply` 后：
+
+| 项 | 结果 |
+| --- | --- |
+| 三角面 / 包围盒 | 完全不变（`bounds_delta = 0`） |
+| UV | 1 层，无 NaN，无重叠 |
+| UV 岛 | 54（link6）– 851（link1）个 |
+| UV 面积 | 0.05–0.27；link5 / link6 触发 5% 面积下限 |
+| 顶点数 | 因 UV 接缝分裂上升（base 12 265 → 14 329），几何未变 |
+
+材质与贴图：
+
+| 材质 | shader | BaseMap | NormalScale |
+| --- | --- | --- | --- |
+| `IRB2600_Body` | `IRB/HDRP Standard/Lit` | `RobotBody_*`（`_BaseColor` 调成 ABB 橙） | 1.0 |
+| `IRB2600_Dark` | `IRB/HDRP Standard/Lit` | `RobotDark_*` | 0.8 |
+
+贴图集：`Assets/Robots/Common/Textures`，2048²，BaseMap（sRGB）/ NormalMap（法线）/
+MaskMap（R 金属度 / G AO / B detail / A 光滑度，线性）。
+
+## 5. 视觉证据
 
 - 预览场景：`Assets/Scenes/RobotPreview.scene`
-- 截图：`screenshots/verify_robots.png`、`screenshots/verify_robots_noshadow.png`
+- 原始网格：`screenshots/verify_robots.png`、`screenshots/verify_robots_noshadow.png`
+- UV + PBR：`screenshots/verify_uv_pbr.png`、`screenshots/verify_uv_pbr_closeup.png`
 
-## 5. 未完成项（阻塞 M04）
+## 6. 未完成项（阻塞 M04）
 
 | 项 | 原因 | 解除条件 |
 | --- | --- | --- |

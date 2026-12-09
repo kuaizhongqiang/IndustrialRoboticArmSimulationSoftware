@@ -97,7 +97,7 @@ Assets/                  # 引擎资产（.meta 必须入库）
   Scenes/                # 场景（RobotPreview.scene = 机型预览）
   Settings/              # URP 管线资产
   Icons/                 # 应用图标：AppIcon.ico（7 尺寸）+ AppIcon_1024.png
-  Robots/                # 机型：IRB1200/、IRB2600/（Meshes、Materials、Prefab、配置 JSON）
+  Robots/                # 机型：IRB1200/、IRB2600/（Meshes、Materials、Prefab、配置 JSON）；Common/Textures 存放共用 PBR 贴图
   Editor/                # 编辑器工具（RobotPrefabBuilder：网格+碰撞+材质 → Prefab）
   Shaders/               # 自研 shader（HDRPStandard 材质家族）
   Plugin/                # 第三方插件（HighlightPlus、ShinySSRR）
@@ -244,7 +244,7 @@ git switch main && git pull
 
 ## 9. 当前状态与下一步
 
-**已完成**：`docs/` 全套文档 28 篇（2026-12-08 形态决议：浏览器 Web 应用、界面移出引擎、新增 M11 桥接与 M12 CLI；FR 89 / NFR 23）、仓库初始化与首次提交、忽略规则、两台首期机型（IRB 1200-5/0.9、IRB 2600-12/1.65）的网格/材质/Prefab/配置 JSON 与离线管线（`Tools/`）。
+**已完成**：`docs/` 全套文档 28 篇（2026-12-08 形态决议：浏览器 Web 应用、界面移出引擎、新增 M11 桥接与 M12 CLI；FR 89 / NFR 23）、仓库初始化与首次提交、忽略规则、两台首期机型（IRB 1200-5/0.9、IRB 2600-12/1.65）的网格/材质/Prefab/配置 JSON 与离线管线（`Tools/`）、14 个连杆的 UV 展开与共用 PBR 贴图集（BaseMap / NormalMap / MaskMap，材质切至 `IRB/HDRP Standard/Lit`）。
 
 **代码状态**：`Assets/Scripts/` 尚未创建，无业务代码；仅有编辑器工具 `Assets/Editor/RobotPrefabBuilder.cs`。
 
