@@ -92,8 +92,8 @@
 
 | 材质 | shader | BaseMap | NormalScale |
 | --- | --- | --- | --- |
-| `IRB2600_Body` | `IRB/HDRP Standard/Lit` | `RobotBody_*`（`_BaseColor` 调成 ABB 橙） | 1.0 |
-| `IRB2600_Dark` | `IRB/HDRP Standard/Lit` | `RobotDark_*` | 0.8 |
+| `IRB2600_Body` | `IRB/HDRP Standard/Lit` | `RobotBody_*`（`_BaseColor` 调成 ABB 橙） | 0.35 |
+| `IRB2600_Dark` | `IRB/HDRP Standard/Lit` | `RobotDark_*` | 0.30 |
 
 贴图集：`Assets/Robots/Common/Textures`，2048²，BaseMap（sRGB）/ NormalMap（法线）/
 MaskMap（R 金属度 / G AO / B detail / A 光滑度，线性）。

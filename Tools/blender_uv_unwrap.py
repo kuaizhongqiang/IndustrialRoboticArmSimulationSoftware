@@ -43,6 +43,12 @@ def parse_args() -> argparse.Namespace:
                         help="UV 面积占 0–1 空间的下限；小零件靠它保住可读的贴图细节")
     parser.add_argument("--angle-limit", type=float, default=66.0, help="智能投影角度阈值（度）")
     parser.add_argument("--island-margin", type=float, default=0.002)
+    parser.add_argument("--dissolve-angle", type=float, default=0.0,
+                        help="共面合并阈值（度）；0 关闭。合并后再 Beauty 重三角化可消除长条扇形三角")
+    parser.add_argument("--smooth-angle", type=float, default=40.0,
+                        help="重建法线时的平滑阈值（度）；0 表示全平面")
+    parser.add_argument("--rebuild-normals", type=int, default=0,
+                        help="1 = 清除导入的 custom normals 并按角度重建；0 = 保留原法线（与现有资产一致）")
     parser.add_argument("--report", default="")
     return parser.parse_args(argv)
 
@@ -119,6 +125,47 @@ def uv_area(obj) -> float:
 
 def surface_area(obj) -> float:
     return sum(poly.area for poly in obj.data.polygons)
+
+
+def dissolve_coplanar(obj, angle_deg: float) -> tuple:
+    """合并严格共面的面，把大平面的长条扇形三角化还原成多边形。"""
+    before = len(obj.data.polygons)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.dissolve_limited(angle_limit=math.radians(angle_deg),
+                                  use_dissolve_boundaries=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return before, len(obj.data.polygons)
+
+
+def triangulate_beauty(obj) -> None:
+    """Beauty 三角化：让多边形内部的对角线尽量均匀，避免细长三角形。"""
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.quads_convert_to_tris(quad_method="BEAUTY", ngon_method="BEAUTY")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def rebuild_normals(obj, smooth_angle_deg: float) -> None:
+    """清除导入的 custom split normals，按角度重建，避免旧平滑数据跨硬边污染平面。"""
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    try:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    except RuntimeError as error:
+        print(f"WARN|clear_custom_normals|{error}")
+    if smooth_angle_deg <= 0.0:
+        bpy.ops.object.shade_flat()
+        return
+    bpy.ops.object.shade_smooth()
+    try:
+        bpy.ops.object.shade_auto_smooth(angle=math.radians(smooth_angle_deg))
+    except (RuntimeError, AttributeError) as error:
+        print(f"WARN|auto_smooth_unavailable|{error}")
 
 
 def unwrap(obj, angle_limit_deg: float, island_margin: float) -> None:
@@ -223,6 +270,13 @@ def main() -> int:
     tris_before = triangle_count(obj)
     boundary_before, non_manifold_before, edges = topology_stats(obj)
 
+    dissolve_before = dissolve_after = len(obj.data.polygons)
+    if args.dissolve_angle > 0.0:
+        dissolve_before, dissolve_after = dissolve_coplanar(obj, args.dissolve_angle)
+        triangulate_beauty(obj)
+    if args.rebuild_normals:
+        rebuild_normals(obj, args.smooth_angle)
+
     unwrap(obj, args.angle_limit, args.island_margin)
     factor, used_floor = scale_uv_to_density(
         obj, args.texels, args.texel_density, args.min_uv_fill)
@@ -252,6 +306,8 @@ def main() -> int:
         "uv_floor_applied": used_floor,
         "uv_overlap_risk": overlap_risk,
         "uv_layers": len(obj.data.uv_layers),
+        "dissolve_faces": [dissolve_before, dissolve_after],
+        "smooth_angle": args.smooth_angle,
     }
     if args.report:
         with open(args.report, "w", encoding="utf-8") as handle:
@@ -264,6 +320,7 @@ def main() -> int:
         f"|uv_layers={len(obj.data.uv_layers)}|islands={islands}"
         f"|uv_area={area_2d:.6f}|uv_scale={factor:.6f}"
         f"|floor={used_floor}|overlap_risk={overlap_risk}"
+        f"|dissolve={dissolve_before}->{dissolve_after}|smooth={args.smooth_angle}"
         f"|bounds_delta={max(abs(low_after[i] - low_before[i]) for i in range(3)):.6f}"
     )
     return 0
