@@ -30,6 +30,15 @@ namespace RoboSim.Core.Numerics
         /// <summary>All joints at zero.</summary>
         public static JointVector Zero => new JointVector(0d, 0d, 0d, 0d, 0d, 0d);
 
+        /// <summary>True when every component is finite.</summary>
+        public bool IsFinite =>
+            !double.IsNaN(J1) && !double.IsInfinity(J1) &&
+            !double.IsNaN(J2) && !double.IsInfinity(J2) &&
+            !double.IsNaN(J3) && !double.IsInfinity(J3) &&
+            !double.IsNaN(J4) && !double.IsInfinity(J4) &&
+            !double.IsNaN(J5) && !double.IsInfinity(J5) &&
+            !double.IsNaN(J6) && !double.IsInfinity(J6);
+
         /// <summary>Gets a joint angle by 0-based index.</summary>
         public double this[int index]
         {
@@ -87,6 +96,23 @@ namespace RoboSim.Core.Numerics
         public JointVector Scale(double factor) => new JointVector(
             J1 * factor, J2 * factor, J3 * factor,
             J4 * factor, J5 * factor, J6 * factor);
+
+        /// <summary>Returns a copy with one joint angle replaced.</summary>
+        /// <param name="index">Joint index 0..5 (J1..J6).</param>
+        /// <param name="value">New angle in radians.</param>
+        public JointVector WithComponent(int index, double value)
+        {
+            switch (index)
+            {
+                case 0: return new JointVector(value, J2, J3, J4, J5, J6);
+                case 1: return new JointVector(J1, value, J3, J4, J5, J6);
+                case 2: return new JointVector(J1, J2, value, J4, J5, J6);
+                case 3: return new JointVector(J1, J2, J3, value, J5, J6);
+                case 4: return new JointVector(J1, J2, J3, J4, value, J6);
+                case 5: return new JointVector(J1, J2, J3, J4, J5, value);
+                default: throw new ArgumentOutOfRangeException(nameof(index));
+            }
+        }
 
         /// <summary>Maximum absolute component difference between two joint vectors.</summary>
         public double MaxAbsDifference(JointVector other) => Math.Max(
