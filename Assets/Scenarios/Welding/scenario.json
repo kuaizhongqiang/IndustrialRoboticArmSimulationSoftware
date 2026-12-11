@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "Welding",
+  "display_name": "焊接 Welding",
+  "description": "IRB 1200 沿直线 + 圆弧 + 直线焊道作业，焊枪与板面保持固定工作角。",
+  "recommended_model": "ABB_IRB1200_5_09",
+  "model_config": "../../Robots/IRB1200/irb1200_5_90.json",
+  "prefab": "Welding.prefab",
+  "program": "Programs/welding.roboprogram",
+  "target_cycle_time_s": 4.0,
+  "robot_id": 1,
+  "parameters": {
+    "torch_channel": 1,
+    "weld_speed_mm_s": 20.0,
+    "wait_s": 0.2,
+    "tool_mass_kg": 1.2
+  },
+  "objects": [
+    {
+      "id": "plate_left",
+      "name": "左侧钢板",
+      "category": "Fixture",
+      "static": true,
+      "size_mm": [
+        300,
+        80,
+        20
+      ],
+      "pose_mm": [
+        570,
+        20,
+        200
+      ],
+      "rpy_deg": [
+        0,
+        0,
+        0
+      ],
+      "mass_kg": 5
+    },
+    {
+      "id": "plate_right",
+      "name": "右侧钢板",
+      "category": "Fixture",
+      "static": true,
+      "size_mm": [
+        300,
+        80,
+        20
+      ],
+      "pose_mm": [
+        570,
+        100,
+        200
+      ],
+      "rpy_deg": [
+        0,
+        0,
+        0
+      ],
+      "mass_kg": 5
+    }
+  ]
+}

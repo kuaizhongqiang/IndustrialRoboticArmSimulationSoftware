@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "PickAndPlace",
+  "display_name": "搬运 Pick & Place",
+  "description": "IRB 1200 从台面 A 抓取 2 kg 工件，转移到台面 B 放置。",
+  "recommended_model": "ABB_IRB1200_5_09",
+  "model_config": "../../Robots/IRB1200/irb1200_5_90.json",
+  "prefab": "PickAndPlace.prefab",
+  "program": "Programs/pick_and_place.roboprogram",
+  "target_cycle_time_s": 6.0,
+  "robot_id": 1,
+  "parameters": {
+    "approach_height_m": 0.1,
+    "gripper_channel": 0,
+    "wait_s": 0.3,
+    "tool_mass_kg": 0.8
+  },
+  "objects": [
+    {
+      "id": "table_a",
+      "name": "取料台 A",
+      "category": "Table",
+      "static": true,
+      "size_mm": [
+        600,
+        300,
+        50
+      ],
+      "pose_mm": [
+        500,
+        -270,
+        225
+      ],
+      "rpy_deg": [
+        0,
+        0,
+        0
+      ],
+      "mass_kg": 0
+    },
+    {
+      "id": "table_b",
+      "name": "放料台 B",
+      "category": "Table",
+      "static": true,
+      "size_mm": [
+        600,
+        300,
+        50
+      ],
+      "pose_mm": [
+        500,
+        270,
+        225
+      ],
+      "rpy_deg": [
+        0,
+        0,
+        0
+      ],
+      "mass_kg": 0
+    },
+    {
+      "id": "wp_01",
+      "name": "工件",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        100,
+        100,
+        100
+      ],
+      "pose_mm": [
+        500,
+        -200,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        500,
+        200,
+        300
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 2.0
+    }
+  ]
+}

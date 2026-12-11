@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using RoboSim.App.Scenarios;
+using RoboSim.App.Scenarios.Abstractions;
+using RoboSim.Core;
+using RoboSim.Core.Events;
+using RoboSim.Robot.Dynamics;
+using RoboSim.Robot.Instance;
+using RoboSim.Robot.Kinematics;
+using RoboSim.Robot.Kinematics.Abstractions;
+using RoboSim.Robot.Model;
+using RoboSim.Robot.Model.Abstractions;
+using RoboSim.Robot.Motion;
+using RoboSim.Robot.Teaching.Abstractions;
+using RoboSim.Telemetry.Abstractions;
+using RoboSim.World.Collision.Abstractions;
+using RoboSim.World.Simulation;
+using RoboSim.World.Simulation.Abstractions;
+using UnityEngine;
+using CorePose = RoboSim.Core.Numerics.Pose;
+
+namespace RoboSim.Tests.EditMode.Scenarios.Support
+{
+    /// <summary>Builds real-model instances and scenario contexts for M07 tests.</summary>
+    public static class ScenarioTestSupport
+    {
+        /// <summary>Resolves a path relative to the Unity project.</summary>
+        public static string ProjectPath(string relative) =>
+            Path.GetFullPath(Path.Combine(Application.dataPath, "..", relative));
+
+        /// <summary>Loads the scenario.json of a scenario folder.</summary>
+        public static ScenarioConfig LoadScenario(string scenarioId)
+        {
+            string path = ProjectPath($"Assets/Scenarios/{scenarioId}/scenario.json");
+            Result<ScenarioConfig> result = new ScenarioConfigLoader().Load(path);
+            if (!result.IsSuccess)
+            {
+                throw new InvalidOperationException($"{result.ErrorCode}: {result.Message}");
+            }
+            return result.Value;
+        }
+
+        /// <summary>Creates a real-model instance with no collision world.</summary>
+        public static RobotInstance CreateInstance(ScenarioConfig config, ISimulationEventBus events)
+        {
+            var log = NullLogSink.Instance;
+            Result<IRobotModel> loaded = new RobotModelLoader(log).Load(config.ModelConfigPath);
+            if (!loaded.IsSuccess)
+            {
+                throw new InvalidOperationException($"{loaded.ErrorCode}: {loaded.Message}");
+            }
+            IRobotModel model = loaded.Value;
+            Result<IKinematicsSolver> kinematics = KinematicsFactory.Create(model, null, null, log);
+            if (!kinematics.IsSuccess)
+            {
+                throw new InvalidOperationException($"{kinematics.ErrorCode}: {kinematics.Message}");
+            }
+            return new RobotInstance(
+                config.RobotId,
+                model,
+                kinematics.Value,
+                new MotionPlanner(model),
+                new InverseDynamicsSolver(model),
+                null,
+                events,
+                log,
+                new TeachingOptions { VelocityProfile = RoboSim.Robot.Motion.Abstractions.VelocityProfileKind.SCurve });
+        }
+
+        /// <summary>Builds a context around one instance.</summary>
+        public static IScenarioContext CreateContext(
+            RobotInstance instance,
+            RecordingSceneObjects sceneObjects,
+            ISimulationEventBus events)
+        {
+            var registry = new RobotInstanceRegistry();
+            registry.Register(instance);
+            return new ScenarioContext(registry, null, sceneObjects, new NullTelemetry(), events);
+        }
+
+        /// <summary>Collision-free, in-memory scene object controller.</summary>
+        public sealed class RecordingSceneObjects : ISceneObjectController
+        {
+            /// <summary>Last pose written per object id.</summary>
+            public Dictionary<string, CorePose> Poses { get; } = new Dictionary<string, CorePose>(StringComparer.Ordinal);
+
+            /// <summary>Current pair-ignore flags.</summary>
+            public Dictionary<string, bool> IgnoredPairs { get; } = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+            /// <inheritdoc/>
+            public void SetPose(string objectId, CorePose worldPose) => Poses[objectId] = worldPose;
+
+            /// <inheritdoc/>
+            public void SetCollisionEnabled(string objectId, bool enabled) { }
+
+            /// <inheritdoc/>
+            public void SetPairIgnored(int robotId, string objectId, bool ignored) =>
+                IgnoredPairs[robotId + "/" + objectId] = ignored;
+        }
+
+        /// <summary>Telemetry recorder that discards samples.</summary>
+        public sealed class NullTelemetry : ITelemetryRecorder
+        {
+            /// <inheritdoc/>
+            public int Count { get; private set; }
+            /// <inheritdoc/>
+            public void Start() { }
+            /// <inheritdoc/>
+            public void Stop() { }
+            /// <inheritdoc/>
+            public bool Record(in TelemetrySample sample)
+            {
+                Count++;
+                return true;
+            }
+        }
+    }
+}
