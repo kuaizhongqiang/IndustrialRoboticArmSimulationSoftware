@@ -1,0 +1,49 @@
+using System;
+
+namespace RoboSim.World.Simulation.Abstractions
+{
+    /// <summary>Runtime state of the simulation.</summary>
+    public enum SimulationState
+    {
+        /// <summary>Initial state; time is zero.</summary>
+        Stopped,
+        /// <summary>Advancing with fixed steps.</summary>
+        Running,
+        /// <summary>Paused; accumulator cleared.</summary>
+        Paused,
+        /// <summary>Executing exactly one fixed step.</summary>
+        Stepping
+    }
+
+    /// <summary>Single authoritative simulation time source.</summary>
+    public interface ISimulationClock
+    {
+        /// <summary>Current state.</summary>
+        SimulationState State { get; }
+        /// <summary>Monotonic fixed-step index.</summary>
+        long FrameIndex { get; }
+        /// <summary>Simulation time in seconds; FrameIndex * DeltaTime.</summary>
+        double SimulationTime { get; }
+        /// <summary>Fixed step duration in seconds.</summary>
+        double DeltaTime { get; }
+        /// <summary>Interpolation factor in [0,1) for rendering.</summary>
+        double RenderAlpha { get; }
+        /// <summary>Time scale in (0,1].</summary>
+        double TimeScale { get; }
+        /// <summary>Starts or resumes simulation.</summary>
+        void Start();
+        /// <summary>Pauses simulation and clears the accumulator.</summary>
+        void Pause();
+        /// <summary>Resets to Stopped, frame zero.</summary>
+        void Stop();
+        /// <summary>Sets the time scale.</summary>
+        void SetTimeScale(double scale);
+        /// <summary>Executes exactly one fixed step.</summary>
+        void StepOnce();
+        /// <summary>Advances by real elapsed time.</summary>
+        /// <param name="realDeltaTime">Real elapsed seconds since last frame.</param>
+        void Tick(double realDeltaTime);
+        /// <summary>Registers the callback invoked once per fixed step.</summary>
+        void SetStepCallback(Action<double> callback);
+    }
+}

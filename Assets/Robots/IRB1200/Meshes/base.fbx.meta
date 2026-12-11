@@ -5,7 +5,7 @@ ModelImporter:
   internalIDToNameTable: []
   externalObjects: {}
   materials:
-    materialImportMode: 0
+    materialImportMode: 2
     materialName: 0
     materialSearch: 1
     materialLocation: 1
@@ -43,10 +43,10 @@ ModelImporter:
     tuanjieGIGenFacetNums: 12
   meshes:
     lODScreenPercentages: []
-    globalScale: 1
+    globalScale: 0.01
     meshCompression: 0
-    totalVerticesCount: 6835
-    totalTrianglesCount: 6920
+    totalVerticesCount: 2581
+    totalTrianglesCount: 4076
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
@@ -152,16 +152,16 @@ ModelImporter:
       reserveDetailLevel: 0
     selectedVGMeshes:
     - index: 0
-      meshName: base
+      meshName: Base_Link
       lodLevel: 0
       meshGeometryBuffer: 0
     supportVGMeshes:
     - index: 0
-      meshName: base
+      meshName: Base_Link
       lodLevel: 0
       meshGeometryBuffer: 0
   tangentSpace:
-    normalSmoothAngle: 60
+    normalSmoothAngle: 89
     normalImportMode: 0
     tangentImportMode: 3
     normalCalculationMode: 4
@@ -185,7 +185,7 @@ ModelImporter:
     armStretch: 0.05
     legStretch: 0.05
     feetSpacing: 0
-    globalScale: 1
+    globalScale: 0.01
     rootMotionBoneName: 
     defaultPoseIndex: -1
     hasTranslationDoF: 0
@@ -193,7 +193,7 @@ ModelImporter:
     skeletonHasParents: 1
   lastHumanDescriptionAvatarSource: {instanceID: 0}
   autoGenerateAvatarMappingIfUnspecified: 1
-  animationType: 0
+  animationType: 2
   humanoidOversampling: 1
   avatarSetup: 0
   addHumanoidExtraRootOnlyWhenUsingAvatar: 1

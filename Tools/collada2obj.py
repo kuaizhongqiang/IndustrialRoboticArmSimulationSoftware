@@ -218,6 +218,137 @@ def convert(dae_path: str) -> list:
     return triangles
 
 
+def transform_normal(m: tuple, x: float, y: float, z: float) -> tuple:
+    """法线只受 3x3 旋转部分影响；DAE 的连杆节点不含非均匀缩放，直接变换并归一化。"""
+    nx = m[0] * x + m[1] * y + m[2] * z
+    ny = m[4] * x + m[5] * y + m[6] * z
+    nz = m[8] * x + m[9] * y + m[10] * z
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length < 1e-12:
+        return (0.0, 0.0, 1.0)
+    return (nx / length, ny / length, nz / length)
+
+
+def collect_preserved(dae_path: str):
+    """保真解析：保留 polylist 多边形与逐角 NORMAL。
+
+    返回 (positions, normals, faces)：每个 (位置, 法线) 组合一个顶点，
+    同一位置的不同硬边法线自动分裂，同一位置同一法线保持共享。
+    """
+    root = ET.parse(dae_path).getroot()
+
+    geometries = {}
+    for geometry in root.iter():
+        if tag_of(geometry) != "geometry":
+            continue
+        mesh = next((c for c in geometry if tag_of(c) == "mesh"), None)
+        if mesh is not None:
+            geometries[geometry.get("id")] = mesh
+
+    positions: list = []
+    normals: list = []
+    faces: list = []
+    cache: dict = {}
+
+    def add_corner(point, normal) -> int:
+        key = (round(point[0], 7), round(point[1], 7), round(point[2], 7),
+               round(normal[0], 6), round(normal[1], 6), round(normal[2], 6))
+        index = cache.get(key)
+        if index is None:
+            positions.append(point)
+            normals.append(normal)
+            index = len(positions) - 1
+            cache[key] = index
+        return index + 1  # OBJ 索引从 1 开始
+
+    for library in root:
+        if tag_of(library) != "library_visual_scenes":
+            continue
+        for visual_scene in library:
+            if tag_of(visual_scene) != "visual_scene":
+                continue
+            for world, node in iter_scene_nodes(visual_scene, IDENTITY):
+                for instance in node:
+                    if tag_of(instance) != "instance_geometry":
+                        continue
+                    mesh = geometries.get((instance.get("url") or "").lstrip("#"))
+                    if mesh is None:
+                        continue
+                    sources = read_sources(mesh)
+                    vertices = read_vertices(mesh)
+                    for prim in mesh:
+                        kind = tag_of(prim)
+                        if kind not in ("triangles", "polylist"):
+                            continue
+                        inputs = []
+                        for child in prim:
+                            if tag_of(child) != "input":
+                                continue
+                            semantic = child.get("semantic")
+                            source = (child.get("source") or "").lstrip("#")
+                            if semantic == "VERTEX":
+                                semantic = "POSITION"
+                                source = vertices.get(source, source)
+                            inputs.append((int(child.get("offset", "0")), semantic, source))
+                        if not inputs:
+                            continue
+                        stride = max(offset for offset, _, _ in inputs) + 1
+                        pos_offset = next((o for o, s, _ in inputs if s == "POSITION"), None)
+                        nrm_offset = next((o for o, s, _ in inputs if s == "NORMAL"), None)
+                        pos_source = next((src for _, s, src in inputs if s == "POSITION"), None)
+                        nrm_source = next((src for _, s, src in inputs if s == "NORMAL"), None)
+                        if pos_offset is None or pos_source not in sources:
+                            continue
+                        coords = sources[pos_source]
+                        normals_array = sources.get(nrm_source, None) if nrm_source else None
+                        index_el = next((c for c in prim if tag_of(c) == "p"), None)
+                        if index_el is None:
+                            continue
+                        indices = [int(v) for v in (index_el.text or "").split()]
+
+                        if kind == "triangles":
+                            counts = [3] * (len(indices) // (3 * stride))
+                        else:
+                            vcount_el = next((c for c in prim if tag_of(c) == "vcount"), None)
+                            counts = [int(v) for v in (vcount_el.text or "").split()] if vcount_el is not None else []
+
+                        cursor = 0
+                        for count in counts:
+                            face = []
+                            for _ in range(count):
+                                pi = indices[cursor + pos_offset] * 3
+                                point = transform_point(world, coords[pi], coords[pi + 1], coords[pi + 2])
+                                if normals_array is not None and nrm_offset is not None:
+                                    ni = indices[cursor + nrm_offset] * 3
+                                    normal = transform_normal(world, normals_array[ni],
+                                                              normals_array[ni + 1], normals_array[ni + 2])
+                                else:
+                                    normal = (0.0, 0.0, 1.0)
+                                face.append(add_corner(point, normal))
+                                cursor += stride
+                            if len(face) >= 3:
+                                faces.append(face)
+    return positions, normals, faces
+
+
+def write_obj_preserved(positions: list, normals: list, faces: list, obj_path: str) -> tuple:
+    min_v = [float("inf")] * 3
+    max_v = [float("-inf")] * 3
+    lines = ["# 由 Tools/collada2obj.py --with-normals 生成：保留多边形与逐角法线\n"]
+    for point in positions:
+        for axis in range(3):
+            min_v[axis] = min(min_v[axis], point[axis])
+            max_v[axis] = max(max_v[axis], point[axis])
+        lines.append(f"v {point[0]:.6f} {point[1]:.6f} {point[2]:.6f}\n")
+    for normal in normals:
+        lines.append(f"vn {normal[0]:.6f} {normal[1]:.6f} {normal[2]:.6f}\n")
+    for face in faces:
+        lines.append("f " + " ".join(f"{index}//{index}" for index in face) + "\n")
+    with open(obj_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.writelines(lines)
+    return len(positions), len(faces), (min_v, max_v)
+
+
 def write_obj(triangles: list, obj_path: str) -> tuple:
     """写出 OBJ 并返回 (顶点数, 三角面数, 包围盒)。"""
     min_v = [float("inf")] * 3
@@ -246,6 +377,20 @@ def main(argv: list) -> int:
         return 2
     dae_path, obj_path = argv[1], argv[2]
     stats = "--stats" in argv[3:]
+    preserve = "--with-normals" in argv[3:]
+
+    if preserve:
+        positions, normals, faces = collect_preserved(dae_path)
+        if not faces:
+            print(f"ERROR: {dae_path} 中没有可转换的面", file=sys.stderr)
+            return 1
+        verts, polys, (min_v, max_v) = write_obj_preserved(positions, normals, faces, obj_path)
+        if stats:
+            print(f"STATS|{obj_path}|verts={verts}|polys={polys}|normals={len(normals)}"
+                  f"|min={min_v[0]:.4f},{min_v[1]:.4f},{min_v[2]:.4f}"
+                  f"|max={max_v[0]:.4f},{max_v[1]:.4f},{max_v[2]:.4f}"
+                  f"|size={max_v[0] - min_v[0]:.4f},{max_v[1] - min_v[1]:.4f},{max_v[2] - min_v[2]:.4f}")
+        return 0
 
     triangles = convert(dae_path)
     if not triangles:

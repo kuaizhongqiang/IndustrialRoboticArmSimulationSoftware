@@ -1,0 +1,14 @@
+{
+  "name": "RoboSim.Tests.EditMode",
+  "rootNamespace": "RoboSim.Tests.EditMode",
+  "references": ["RoboSim.Core", "RoboSim.Telemetry", "RoboSim.Unity", "RoboSim.Robot.Abstractions", "RoboSim.World.Abstractions", "RoboSim.Robot", "RoboSim.Robot.Unity", "RoboSim.World", "RoboSim.App", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

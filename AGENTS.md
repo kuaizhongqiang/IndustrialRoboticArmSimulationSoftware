@@ -132,7 +132,7 @@ THIRD_PARTY_NOTICES.md   # 第三方资产与许可登记
 | 排期/评估风险 | `docs/06-计划/阶段路线与里程碑.md`、`风险登记册.md` |
 | 未决问题 | `docs/07-参考/参考资料与待确认事项.md` |
 
-文档编号规则：`FR-M<n>-<nn>` 功能需求（89 条，M1–M12）、`NFR-<类别>-<nn>`（23 条）、`DR-<nn>`（5 条）、`ERR-<模块>-<三位>`（24 个）。**编号一经发布不得复用或重排**。
+文档编号规则：`FR-M<n>-<nn>` 功能需求（89 条，M1–M12）、`NFR-<类别>-<nn>`（16 条，6 类：PERF/EXT/PLAT/IF/REPRO/MAINT）、`DR-<nn>`（5 条）、`ERR-<模块>-<三位>`（24 个）。**编号一经发布不得复用或重排**。
 
 ## 5. 开发与校验
 
@@ -213,7 +213,7 @@ git switch main && git pull
 6. 每个 `public` 成员写 XML 注释（`<summary>`、`<param>`、`<returns>`、单位）。
 7. 日志分级与模块前缀（`[M02]`），热路径禁止字符串拼接日志。
 8. 中文文案只在 Web（`web/src/config/strings.ts`）；引擎不承载业务文案。若调试叠层出现方块，才按 TMP 字体回退排查。
-9. 新增第三方依赖必须先确认（写进本文件第 9 节待办），不得静默引入。
+9. 新增第三方依赖必须先确认（登记到 `docs/07-参考/参考资料与待确认事项.md` 待确认事项，未答复前不得静默引入）。
 
 ## 7. 测试与验收
 
@@ -242,29 +242,7 @@ git switch main && git pull
 11. 在 WebGL 目标路径使用 `Thread` / `Task.Run` / `System.IO` 直写文件。
 12. 提交 `BuildTools/WebGL/` 下的构建产物（`*.wasm` / `*.data` / `*.framework.js` / `*.loader.js`）。
 
-## 9. 当前状态与下一步
-
-**已完成**：`docs/` 全套文档 28 篇（2026-12-08 形态决议：浏览器 Web 应用、界面移出引擎、新增 M11 桥接与 M12 CLI；FR 89 / NFR 23）、仓库初始化与首次提交、忽略规则、两台首期机型（IRB 1200-5/0.9、IRB 2600-12/1.65）的网格/材质/Prefab/配置 JSON 与离线管线（`Tools/`）、14 个连杆的 UV 展开与共用 PBR 贴图集（BaseMap / NormalMap / MaskMap，材质切至 `IRB/HDRP Standard/Lit`）。
-
-**代码状态**：`Assets/Scripts/` 尚未创建，无业务代码；仅有编辑器工具 `Assets/Editor/RobotPrefabBuilder.cs`。
-
-**机型数据状态**：
-
-- 关节链、限位、速度：取自 `ros-industrial/abb@45f4769`（Apache-2.0），已落库。
-- IRB 1200-5/0.9 惯性：上游包按网格体积估算，7 段质量合计 54.13004 kg，可直接用于 M04。
-- IRB 2600-12/1.65 惯性：上游包**未提供**，JSON 中为 `null` 并列入 `source.pending`；M04 接入前必须补齐。
-- 整机质量、重复定位精度：厂商手册未归档，保持 `null`。
-
-**下一步（按 `docs/06-计划/阶段路线与里程碑.md` §2.2 WBS 顺序）**：
-
-1. 1.1–1.5：建立 `Assets/Scripts/{Core,Robot,World,Telemetry,App}` 与 asmdef、`SimConstants` / `Tolerances` / `ErrorCodes`、`Double3` / `Matrix3` / `QuaternionD`、`ISimulationEventBus`、`SimulationClock` / `RobotInstanceRegistry`、测试框架与 `TestModels`。
-2. 接入层：`contracts/bridge.json` + 生成器 + 门禁 → M11 桥（`.jslib` + `BridgeHub`）→ Web 外壳（加载、就绪判据、命令超时）。
-3. CLI：内核 CLI 复用 `Robo.Core`，先落 `model validate` 与 `sim run`，再做控制通道。
-4. 仿真链：运动学（M02）→ 动力学（M04）→ 时钟（M09）→ 碰撞（M05）→ 轨迹（M03）→ 示教（M06）→ 遥测（M08）→ M10 面板 → 工况（M07）→ 模型（M01）。
-
-**阻塞项**：IRB 2600 缺惯性参数；整机质量与重复定位精度待手册（`docs/07-参考/参考资料与待确认事项.md` Q-01～Q-10），**在获得答复前不要替用户决定**。
-
-## 10. 自检清单（提交前逐条确认）
+## 9. 自检清单（提交前逐条确认）
 
 - [ ] 仿真时间只来自 `ISimulationClock`，无 `Time.deltaTime` / `FixedUpdate`
 - [ ] 核心数学为 `double`，引擎边界才转 `float`
