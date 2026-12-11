@@ -118,8 +118,89 @@ def parse_model(path: str) -> tuple:
     return joints, links
 
 
+def identity3() -> list:
+    return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+
+
+def matmul(a: list, b: list) -> list:
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def matvec(a: list, v: list) -> list:
+    return [sum(a[i][k] * v[k] for k in range(3)) for i in range(3)]
+
+
+def rpy_to_matrix(roll: float, pitch: float, yaw: float) -> list:
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    rz = [[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]]
+    ry = [[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]]
+    rx = [[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]]
+    return matmul(matmul(rz, ry), rx)
+
+
+def matrix_to_rpy(m: list) -> list:
+    pitch = math.asin(max(-1.0, min(1.0, -m[2][0])))
+    roll = math.atan2(m[2][1], m[2][2])
+    yaw = math.atan2(m[1][0], m[0][0])
+    return [roll, pitch, yaw]
+
+
+def parse_flange(root: ET.Element, start_link: str = "link_6") -> tuple:
+    """Compose the fixed chain from link_6 to tool0 (e.g. joint_6-flange + link_6-tool0)."""
+    children = {}
+    for joint in root.iter():
+        if tag_of(joint) != "joint" or joint.get("type") != "fixed":
+            continue
+        parent = next((c for c in joint if tag_of(c) == "parent"), None)
+        child = next((c for c in joint if tag_of(c) == "child"), None)
+        if parent is None or child is None:
+            continue
+        origin = next((c for c in joint if tag_of(c) == "origin"), None)
+        xyz = numbers(origin.get("xyz") if origin is not None else None, 3)
+        rpy = numbers(origin.get("rpy") if origin is not None else None, 3)
+        children[parent.get("link")] = (joint.get("name"), child.get("link"), xyz, rpy)
+
+    rotation = identity3()
+    position = [0.0, 0.0, 0.0]
+    chain = []
+    current = start_link
+    for _ in range(8):
+        if current not in children:
+            break
+        name, child, xyz, rpy = children[current]
+        rj = rpy_to_matrix(*rpy)
+        position = [position[i] + matvec(rotation, xyz)[i] for i in range(3)]
+        rotation = matmul(rotation, rj)
+        chain.append(name)
+        current = child
+
+    rpy_deg = [math.degrees(v) for v in matrix_to_rpy(rotation)]
+    flange = {"origin_xyz_m": [round(v, 12) for v in position],
+              "origin_rpy_deg": [round(v, 9) for v in rpy_deg]}
+    return flange, chain
+
+
+def merge_existing(existing: dict, generated: dict) -> dict:
+    """Keep existing non-null values (manual/estimated fields, calibration) when regenerating."""
+    result = dict(generated)
+    for key, value in existing.items():
+        if key not in result:
+            result[key] = value
+            continue
+        if isinstance(result[key], dict) and isinstance(value, dict):
+            result[key] = merge_existing(value, result[key])
+        elif result[key] is None and value is not None:
+            result[key] = value
+    return result
+
+
 def build_config(args: argparse.Namespace) -> dict:
     joints, links = parse_model(args.input)
+    with open(args.input, "r", encoding="utf-8") as handle:
+        flange_root = ET.fromstring(substitute(handle.read()))
+    flange, flange_chain = parse_flange(flange_root)
 
     pending = []
     if args.total_mass is None:
@@ -147,6 +228,7 @@ def build_config(args: argparse.Namespace) -> dict:
             "manual": args.manual or None,
             "cad": None,
             "inertia_note": args.inertia_note,
+            "flange_chain": flange_chain,
             "mass_check": {
                 "sum_link_kg": round(mass_sum, 5) if not incomplete_links else None,
                 "total_kg": args.total_mass,
@@ -160,6 +242,7 @@ def build_config(args: argparse.Namespace) -> dict:
         "rated_payload_kg": args.payload,
         "total_mass_kg": args.total_mass,
         "repeatability_mm": args.repeatability,
+        "flange": flange,
         "joints": [
             {
                 "index": index,
@@ -216,9 +299,14 @@ def main(argv: list) -> int:
     parser.add_argument("--inertia-note", default="")
     parser.add_argument("--mesh-root", default="Meshes/")
     parser.add_argument("--material", default="Materials/Robot.mat")
+    parser.add_argument("--merge-existing", action="store_true",
+                        help="Preserve existing non-null fields (manual estimates, kinematics calibration).")
     args = parser.parse_args(argv[1:])
 
     config = build_config(args)
+    if args.merge_existing and os.path.exists(args.output):
+        with open(args.output, "r", encoding="utf-8") as handle:
+            config = merge_existing(json.load(handle), config)
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     with open(args.output, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(config, handle, indent=2, ensure_ascii=False)

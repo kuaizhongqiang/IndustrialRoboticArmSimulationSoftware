@@ -114,9 +114,14 @@ namespace RoboSim.Tests.EditMode
 
         private static string RealConfig(string model, string file)
         {
-            string path = Path.Combine(TestContext.CurrentContext.TestDirectory,
-                "..", "..", "..", "Assets", "Robots", model, file);
-            return File.Exists(path) ? Path.GetFullPath(path) : null;
+            var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            for (int depth = 0; depth < 12 && directory != null; depth++)
+            {
+                string candidate = Path.Combine(directory.FullName, "Assets", "Robots", model, file);
+                if (File.Exists(candidate)) return candidate;
+                directory = directory.Parent;
+            }
+            return null;
         }
 
         [Test]

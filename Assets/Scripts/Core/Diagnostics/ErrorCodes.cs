@@ -19,10 +19,16 @@ namespace RoboSim.Core.Diagnostics
         public const string M1PrefabMismatch = "ERR-M1-007";
         /// <summary>Mass check exceeds tolerance (V-10, warning).</summary>
         public const string M1MassCheck = "ERR-M1-008";
-        /// <summary>IK failed: target unreachable.</summary>
+        /// <summary>IK failed: target pose is outside the workspace.</summary>
         public const string M2Unreachable = "ERR-M2-001";
-        /// <summary>IK failed: solution inconsistent with taught configuration.</summary>
-        public const string M2BranchMismatch = "ERR-M2-003";
+        /// <summary>FK input joints exceed limits; diagnostics only, FK still computes.</summary>
+        public const string M2JointLimit = "ERR-M2-002";
+        /// <summary>IK failed: geometric branches exist but none is legal (all out of limits or singular).</summary>
+        public const string M2NoValidBranch = "ERR-M2-003";
+        /// <summary>Input quaternion was not unit length; normalized and logged as a warning.</summary>
+        public const string M2QuaternionNotUnit = "ERR-M2-004";
+        /// <summary>Kinematics produced NaN or infinity.</summary>
+        public const string M2Numerical = "ERR-M2-005";
         /// <summary>Telemetry buffer full; recording stopped.</summary>
         public const string M8BufferFull = "ERR-M8-002";
         /// <summary>Simulation step or frame exceeded budget.</summary>

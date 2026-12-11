@@ -20,6 +20,27 @@ namespace RoboSim.Core.Numerics
             Z = z;
         }
 
+        /// <summary>Gets a component by 0-based index (x, y, z).</summary>
+        public double this[int index]
+        {
+            get
+            {
+                switch (index)
+                {
+                    case 0: return X;
+                    case 1: return Y;
+                    case 2: return Z;
+                    default: throw new ArgumentOutOfRangeException(nameof(index));
+                }
+            }
+        }
+
+        /// <summary>True when all components are finite (not NaN or infinity).</summary>
+        public bool IsFinite =>
+            !double.IsNaN(X) && !double.IsInfinity(X) &&
+            !double.IsNaN(Y) && !double.IsInfinity(Y) &&
+            !double.IsNaN(Z) && !double.IsInfinity(Z);
+
         /// <summary>Zero vector.</summary>
         public static Double3 Zero => new Double3(0d, 0d, 0d);
         /// <summary>Unit vector along X.</summary>
