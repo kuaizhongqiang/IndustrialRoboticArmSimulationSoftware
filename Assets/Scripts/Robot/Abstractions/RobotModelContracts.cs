@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using RoboSim.Core;
 using RoboSim.Core.Numerics;
+using RoboSim.Robot.Kinematics.Abstractions;
 
 namespace RoboSim.Robot.Model.Abstractions
 {
@@ -113,6 +114,8 @@ namespace RoboSim.Robot.Model.Abstractions
         Pose Flange { get; }
         /// <summary>Tool frame.</summary>
         IToolFrame Tool { get; }
+        /// <summary>Calibrated manipulability profile; uncalibrated when the config has no kinematics block.</summary>
+        KinematicsProfile KinematicsProfile { get; }
         /// <summary>Validation result cached at load time.</summary>
         Result<bool> Validate();
     }

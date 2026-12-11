@@ -9,6 +9,7 @@
     "manual": null,
     "cad": null,
     "inertia_note": "关节加速度按 v_max/0.25s 估算；连杆质量/质心/惯量由 collision STL 均匀密度积分估算（Tools/estimate_model_params.py）；整机质量与重复定位精度为估算值，非厂商数据。",
+    "flange_chain": ["joint_6-flange", "link_6-tool0"],
     "mass_check": {
       "sum_link_kg": 230.00001,
       "total_kg": 230.0,
@@ -40,6 +41,16 @@
   "rated_payload_kg": 12.0,
   "total_mass_kg": 230.0,
   "repeatability_mm": 0.06,
+  "flange": {
+    "origin_xyz_m": [0.0, 0.0, 0.0],
+    "origin_rpy_deg": [0.0, 90.0, 0.0]
+  },
+  "kinematics": {
+    "characteristic_length_m": 1.7382745483332582,
+    "manipulability_warning": 0.0012581563486201547,
+    "manipulability_fault": 0.00017415198362704304,
+    "calibration_source": "Halton 100000 samples over joint limits, 2026-12-11, VERIFY.md §5"
+  },
   "joints": [
     {
       "index": 0,

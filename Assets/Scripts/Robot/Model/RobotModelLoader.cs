@@ -7,6 +7,7 @@ using RoboSim.Core;
 using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
 using RoboSim.Core.Numerics;
+using RoboSim.Robot.Kinematics.Abstractions;
 using RoboSim.Robot.Model.Abstractions;
 
 namespace RoboSim.Robot.Model
@@ -33,7 +34,8 @@ namespace RoboSim.Robot.Model
                 return Result<IRobotModel>.Fail(ErrorCodes.M1ConfigInvalid, $"Config file not found: {configPath}");
             }
             string json = File.ReadAllText(configPath);
-            string root = Path.GetDirectoryName(Path.GetDirectoryName(configPath)) ?? string.Empty;
+            // visual.mesh_root is relative to the configuration file (M01 schema).
+            string root = Path.GetDirectoryName(configPath) ?? string.Empty;
             return LoadFromJson(json, root);
         }
 
@@ -112,7 +114,13 @@ namespace RoboSim.Robot.Model
             }
 
             // flange (J6 -> flange) and tool (flange -> TCP)
+            bool hasFlange = root["flange"] is JObject;
             Pose flange = ParsePose(root["flange"] as JObject, "flange", "origin_xyz_m", "origin_rpy_deg", Pose.Identity);
+            if (!hasFlange)
+            {
+                _log.Log(LogSeverity.Warning, ErrorCodes.M1ConfigInvalid,
+                    "flange block missing; identity transform assumed. FK orientation will be wrong when the URDF has a fixed link_6-tool0 rotation.");
+            }
             JObject toolObj = root["tool"] as JObject;
             string toolName = toolObj == null ? "Flange" : String(toolObj, "name") ?? "Flange";
             Pose flangeToTcp = ParsePose(toolObj, "tool", "flange_to_tcp_xyz_m", "flange_to_tcp_rpy_deg", Pose.Identity);
@@ -125,6 +133,7 @@ namespace RoboSim.Robot.Model
             Double3 payloadCom = toolObj == null ? Double3.Zero :
                 Vector3(toolObj["payload_com_m"] as JArray, Double3.Zero, "tool.payload_com_m");
             IToolFrame tool = new ToolFrame(toolName, flangeToTcp, payloadMass, payloadCom);
+            KinematicsProfile kinematics = ParseKinematics(root["kinematics"] as JObject);
 
             // V-09: resource existence is checked by the factory (Unity boundary) via resourceRoot.
             string visualMeshRoot = (root["visual"]?["mesh_root"]?.ToString()) ?? "Meshes/";
@@ -157,8 +166,25 @@ namespace RoboSim.Robot.Model
             // Validation result: errors already returned above; here we record warnings-only success.
             Result<bool> validation = Result<bool>.Ok(true);
             var model = new RobotModel(modelId, displayName, joints, links, ratedPayload.Value,
-                totalMass, baseMass, flange, tool, validation);
+                totalMass, baseMass, flange, tool, kinematics, validation);
             return Result<IRobotModel>.Ok(model);
+        }
+
+        private KinematicsProfile ParseKinematics(JObject obj)
+        {
+            if (obj == null) return KinematicsProfile.Uncalibrated;
+
+            double length = NullableDouble(obj, "characteristic_length_m") ?? 0d;
+            double warning = NullableDouble(obj, "manipulability_warning") ?? 0d;
+            double fault = NullableDouble(obj, "manipulability_fault") ?? 0d;
+            string source = String(obj, "calibration_source");
+            if (length <= 0d || warning <= 0d || fault <= 0d || warning <= fault)
+            {
+                _log.Log(LogSeverity.Warning, ErrorCodes.M1ConfigInvalid,
+                    "kinematics block is incomplete or inconsistent; manipulability thresholds disabled.");
+                return KinematicsProfile.Uncalibrated;
+            }
+            return new KinematicsProfile(length, warning, fault, true, source);
         }
 
         private Result<JointDescriptor> ParseJoint(JObject j, int index)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using RoboSim.Core;
 using RoboSim.Core.Numerics;
+using RoboSim.Robot.Kinematics.Abstractions;
 using RoboSim.Robot.Model.Abstractions;
 
 namespace RoboSim.Robot.Model
@@ -22,6 +23,7 @@ namespace RoboSim.Robot.Model
             double baseMass,
             Pose flange,
             IToolFrame tool,
+            KinematicsProfile kinematicsProfile,
             Result<bool> validation)
         {
             ModelId = modelId;
@@ -33,6 +35,7 @@ namespace RoboSim.Robot.Model
             BaseMass = baseMass;
             Flange = flange;
             Tool = tool;
+            KinematicsProfile = kinematicsProfile;
             _validation = validation;
         }
 
@@ -54,6 +57,8 @@ namespace RoboSim.Robot.Model
         public Pose Flange { get; }
         /// <inheritdoc/>
         public IToolFrame Tool { get; }
+        /// <inheritdoc/>
+        public KinematicsProfile KinematicsProfile { get; }
         /// <inheritdoc/>
         public Result<bool> Validate() => _validation;
     }

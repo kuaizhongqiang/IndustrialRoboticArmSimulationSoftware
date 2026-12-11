@@ -9,6 +9,7 @@
     "manual": null,
     "cad": null,
     "inertia_note": "关节加速度按 v_max/0.25s 估算；整机质量 54 kg 来自评审核实的 ABB 数据表，重复定位精度 0.02 mm 来自项目文档示例值（未经手册逐项核对）。",
+    "flange_chain": ["joint_6-flange", "link_6-tool0"],
     "mass_check": {
       "sum_link_kg": 54.13004,
       "total_kg": 54.0,
@@ -37,6 +38,16 @@
   "rated_payload_kg": 5.0,
   "total_mass_kg": 54.0,
   "repeatability_mm": 0.02,
+  "flange": {
+    "origin_xyz_m": [0.0, 0.0, 0.0],
+    "origin_rpy_deg": [0.0, 90.0, 0.0]
+  },
+  "kinematics": {
+    "characteristic_length_m": 0.98295143227502868,
+    "manipulability_warning": 0.0015730409417787118,
+    "manipulability_fault": 0.00022082111436626354,
+    "calibration_source": "Halton 100000 samples over joint limits, 2026-12-11, VERIFY.md §5"
+  },
   "joints": [
     {
       "index": 0,
