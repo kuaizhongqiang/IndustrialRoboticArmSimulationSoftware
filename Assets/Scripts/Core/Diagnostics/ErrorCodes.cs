@@ -29,6 +29,14 @@ namespace RoboSim.Core.Diagnostics
         public const string M2QuaternionNotUnit = "ERR-M2-004";
         /// <summary>Kinematics produced NaN or infinity.</summary>
         public const string M2Numerical = "ERR-M2-005";
+        /// <summary>Motion target coincides with the start point.</summary>
+        public const string M3Coincident = "ERR-M3-001";
+        /// <summary>Circular motion: the three points are collinear.</summary>
+        public const string M3Collinear = "ERR-M3-002";
+        /// <summary>Motion planning parameters are non-positive or non-finite.</summary>
+        public const string M3InvalidParameters = "ERR-M3-003";
+        /// <summary>No feasible velocity profile: path cannot satisfy joint limits.</summary>
+        public const string M3Infeasible = "ERR-M3-004";
         /// <summary>Telemetry buffer full; recording stopped.</summary>
         public const string M8BufferFull = "ERR-M8-002";
         /// <summary>Simulation step or frame exceeded budget.</summary>

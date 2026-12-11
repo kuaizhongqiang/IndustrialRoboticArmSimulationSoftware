@@ -29,5 +29,32 @@ namespace RoboSim.Core
 
         /// <summary>Dynamics cross-validation tolerance in N·m.</summary>
         public const double Torque = 1e-8;
+
+        /// <summary>Distance below which a motion is treated as zero-length (m or rad); M03 §4.4.4.</summary>
+        public const double MotionDistance = 1e-9;
+
+        /// <summary>Angle below which a path direction is treated as having no rotation (rad).</summary>
+        public const double MotionAngle = 1e-7;
+
+        /// <summary>Three-point cross-product area below which the arc is collinear (m^2); M03 §4.3.</summary>
+        public const double MotionCollinearArea = 1e-12;
+
+        /// <summary>Joint jump between adjacent inverse samples treated as a branch change (rad); M03 §4.2.</summary>
+        public const double MotionBranchJump = 0.5;
+
+        /// <summary>Minimum feasible Cartesian speed before a plan is rejected (m/s); M03 §4.2.</summary>
+        public const double MotionMinimumCartesianSpeed = 0.01;
+
+        /// <summary>Internal Cartesian path refinement target (m); one tenth of the 0.05 mm gate.</summary>
+        public const double MotionPathDeviation = 5e-6;
+
+        /// <summary>Accepted Cartesian path deviation at plan time (m); MS3 gate is 0.05 mm.</summary>
+        public const double MotionPathDeviationAcceptance = 5e-5;
+
+        /// <summary>Internal orientation refinement target (rad).</summary>
+        public const double MotionOrientationDeviation = 1e-5;
+
+        /// <summary>Accepted orientation deviation at plan time (rad).</summary>
+        public const double MotionOrientationDeviationAcceptance = 1e-4;
     }
 }
