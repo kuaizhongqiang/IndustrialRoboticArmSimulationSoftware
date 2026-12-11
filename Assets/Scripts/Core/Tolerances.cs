@@ -62,5 +62,8 @@ namespace RoboSim.Core
 
         /// <summary>Payload center-of-mass distance from the flange above which a warning is raised (m).</summary>
         public const double DynamicsPayloadComLimit = 0.5d;
+
+        /// <summary>Contact penetration at or below this value counts as no collision (m); M05 §7.</summary>
+        public const double CollisionPenetration = 1e-6;
     }
 }
