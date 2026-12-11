@@ -3,8 +3,22 @@ namespace RoboSim.Core.Diagnostics
     /// <summary>Stable string error codes. ERR-&lt;module&gt;-&lt;three digits&gt;.</summary>
     public static class ErrorCodes
     {
-        /// <summary>Configuration rejected: invalid or missing field.</summary>
+        /// <summary>Configuration rejected: invalid or missing field (V-01).</summary>
         public const string M1ConfigInvalid = "ERR-M1-001";
+        /// <summary>Unsupported schema version (V-02).</summary>
+        public const string M1UnsupportedSchema = "ERR-M1-002";
+        /// <summary>Joint count or index mismatch (V-03/V-04).</summary>
+        public const string M1JointCount = "ERR-M1-003";
+        /// <summary>Invalid joint limit or velocity/acceleration (V-05/V-06/V-12).</summary>
+        public const string M1InvalidJointLimit = "ERR-M1-004";
+        /// <summary>Invalid link inertia or payload (V-07/V-08/V-11).</summary>
+        public const string M1InvalidInertia = "ERR-M1-005";
+        /// <summary>Mesh resource missing (V-09).</summary>
+        public const string M1MeshMissing = "ERR-M1-006";
+        /// <summary>Prefab joint/link count mismatch (V-09).</summary>
+        public const string M1PrefabMismatch = "ERR-M1-007";
+        /// <summary>Mass check exceeds tolerance (V-10, warning).</summary>
+        public const string M1MassCheck = "ERR-M1-008";
         /// <summary>IK failed: target unreachable.</summary>
         public const string M2Unreachable = "ERR-M2-001";
         /// <summary>IK failed: solution inconsistent with taught configuration.</summary>
