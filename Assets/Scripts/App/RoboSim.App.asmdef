@@ -1,0 +1,14 @@
+{
+  "name": "RoboSim.App",
+  "rootNamespace": "RoboSim.App",
+  "references": ["RoboSim.Core", "RoboSim.Telemetry", "RoboSim.Unity", "RoboSim.Robot.Abstractions", "RoboSim.World.Abstractions", "RoboSim.Robot", "RoboSim.Robot.Unity", "RoboSim.World"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

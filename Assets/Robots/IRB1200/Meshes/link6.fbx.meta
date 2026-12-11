@@ -43,10 +43,10 @@ ModelImporter:
     tuanjieGIGenFacetNums: 12
   meshes:
     lODScreenPercentages: []
-    globalScale: 1
+    globalScale: 0.01
     meshCompression: 0
-    totalVerticesCount: 805
-    totalTrianglesCount: 800
+    totalVerticesCount: 2856
+    totalTrianglesCount: 4832
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
@@ -152,12 +152,12 @@ ModelImporter:
       reserveDetailLevel: 0
     selectedVGMeshes:
     - index: 0
-      meshName: link6
+      meshName: Link_6
       lodLevel: 0
       meshGeometryBuffer: 0
     supportVGMeshes:
     - index: 0
-      meshName: link6
+      meshName: Link_6
       lodLevel: 0
       meshGeometryBuffer: 0
   tangentSpace:
@@ -185,7 +185,7 @@ ModelImporter:
     armStretch: 0.05
     legStretch: 0.05
     feetSpacing: 0
-    globalScale: 1
+    globalScale: 0.01
     rootMotionBoneName: 
     defaultPoseIndex: -1
     hasTranslationDoF: 0
