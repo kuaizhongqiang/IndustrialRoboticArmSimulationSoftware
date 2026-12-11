@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RoboSim.Robot.Instance.Abstractions;
 using RoboSim.World.Simulation.Abstractions;
 
 namespace RoboSim.World.Simulation
