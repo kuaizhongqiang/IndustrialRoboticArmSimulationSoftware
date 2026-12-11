@@ -56,5 +56,11 @@ namespace RoboSim.Core
 
         /// <summary>Accepted orientation deviation at plan time (rad).</summary>
         public const double MotionOrientationDeviationAcceptance = 1e-4;
+
+        /// <summary>Velocity smoothing scale for Coulomb friction (rad/s); M04 §3.5.</summary>
+        public const double DynamicsFrictionVelocity = 1e-3;
+
+        /// <summary>Payload center-of-mass distance from the flange above which a warning is raised (m).</summary>
+        public const double DynamicsPayloadComLimit = 0.5d;
     }
 }
