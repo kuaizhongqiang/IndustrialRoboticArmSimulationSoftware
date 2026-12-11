@@ -47,6 +47,10 @@ namespace RoboSim.Core.Diagnostics
         public const string M8BufferFull = "ERR-M8-002";
         /// <summary>Simulation step or frame exceeded budget.</summary>
         public const string M9Performance = "ERR-M9-003";
+        /// <summary>Collision world not initialized or robot not registered.</summary>
+        public const string M5NotInitialized = "ERR-M5-001";
+        /// <summary>Scene object or robot collider reference is null/invalid.</summary>
+        public const string M5NullReference = "ERR-M5-002";
         /// <summary>Collision layer slots exhausted.</summary>
         public const string M5LayerExhausted = "ERR-M5-003";
         /// <summary>Joint velocity or acceleration limit exceeded during motion.</summary>
