@@ -8,24 +8,35 @@
     "urdf": "ros-industrial/abb@45f4769",
     "manual": null,
     "cad": null,
-    "inertia_note": "上游包按网格体积与均匀密度估算，非厂商数据；已用整机质量校核",
+    "inertia_note": "关节加速度按 v_max/0.25s 估算；整机质量 54 kg 来自评审核实的 ABB 数据表，重复定位精度 0.02 mm 来自项目文档示例值（未经手册逐项核对）。",
     "mass_check": {
       "sum_link_kg": 54.13004,
-      "total_kg": null,
-      "deviation_pct": null,
+      "total_kg": 54.0,
+      "deviation_pct": 0.2408,
       "verified": false
     },
-    "pending": [
-      "total_mass_kg",
+    "pending": [],
+    "generated_by": "Tools/urdf2config.py",
+    "estimated": [
+      "joints[0].max_acceleration_deg_s2",
+      "joints[0].max_jerk_deg_s3",
+      "joints[1].max_acceleration_deg_s2",
+      "joints[1].max_jerk_deg_s3",
+      "joints[2].max_acceleration_deg_s2",
+      "joints[2].max_jerk_deg_s3",
+      "joints[3].max_acceleration_deg_s2",
+      "joints[3].max_jerk_deg_s3",
+      "joints[4].max_acceleration_deg_s2",
+      "joints[4].max_jerk_deg_s3",
+      "joints[5].max_acceleration_deg_s2",
+      "joints[5].max_jerk_deg_s3",
       "repeatability_mm",
-      "joints[].max_acceleration_deg_s2",
-      "joints[].max_jerk_deg_s3"
-    ],
-    "generated_by": "Tools/urdf2config.py"
+      "total_mass_kg"
+    ]
   },
   "rated_payload_kg": 5.0,
-  "total_mass_kg": null,
-  "repeatability_mm": null,
+  "total_mass_kg": 54.0,
+  "repeatability_mm": 0.02,
   "joints": [
     {
       "index": 0,
@@ -49,8 +60,8 @@
       "min_deg": -169.99657781531525,
       "max_deg": 169.99657781531525,
       "max_velocity_deg_s": 288.02588361226486,
-      "max_acceleration_deg_s2": null,
-      "max_jerk_deg_s3": null
+      "max_acceleration_deg_s2": 1152.103534,
+      "max_jerk_deg_s3": 11521.03534
     },
     {
       "index": 1,
@@ -74,8 +85,8 @@
       "min_deg": -99.98113525032866,
       "max_deg": 130.0041237151838,
       "max_velocity_deg_s": 240.01202038030186,
-      "max_acceleration_deg_s2": null,
-      "max_jerk_deg_s3": null
+      "max_acceleration_deg_s2": 960.048082,
+      "max_jerk_deg_s3": 9600.48082
     },
     {
       "index": 2,
@@ -99,8 +110,8 @@
       "min_deg": -200.0195662801704,
       "max_deg": 70.0154425649866,
       "max_velocity_deg_s": 300.00070153049904,
-      "max_acceleration_deg_s2": null,
-      "max_jerk_deg_s3": null
+      "max_acceleration_deg_s2": 1200.002806,
+      "max_jerk_deg_s3": 12000.02806
     },
     {
       "index": 3,
@@ -124,8 +135,8 @@
       "min_deg": -269.9777130656439,
       "max_deg": 269.9777130656439,
       "max_velocity_deg_s": 399.9818367808277,
-      "max_acceleration_deg_s2": null,
-      "max_jerk_deg_s3": null
+      "max_acceleration_deg_s2": 1599.927347,
+      "max_jerk_deg_s3": 15999.27347
     },
     {
       "index": 4,
@@ -149,8 +160,8 @@
       "min_deg": -130.0041237151838,
       "max_deg": 130.0041237151838,
       "max_velocity_deg_s": 405.02386537797895,
-      "max_acceleration_deg_s2": null,
-      "max_jerk_deg_s3": null
+      "max_acceleration_deg_s2": 1620.095462,
+      "max_jerk_deg_s3": 16200.95462
     },
     {
       "index": 5,
@@ -174,8 +185,8 @@
       "min_deg": -359.9893826806963,
       "max_deg": 359.9893826806963,
       "max_velocity_deg_s": 600.0014030609981,
-      "max_acceleration_deg_s2": null,
-      "max_jerk_deg_s3": null
+      "max_acceleration_deg_s2": 2400.005612,
+      "max_jerk_deg_s3": 24000.05612
     }
   ],
   "links": [
