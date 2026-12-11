@@ -1,0 +1,906 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "Palletizing",
+  "display_name": "码垛 Palletizing",
+  "description": "IRB 2600 将 27 个 10 kg 纸箱按蛇形顺序码放到 3 层托盘。",
+  "recommended_model": "ABB_IRB2600_12_165",
+  "model_config": "../../Robots/IRB2600/irb2600_12_165.json",
+  "prefab": "Palletizing.prefab",
+  "program": "Programs/palletizing.roboprogram",
+  "target_cycle_time_s": 5.0,
+  "robot_id": 1,
+  "parameters": {
+    "gripper_channel": 0,
+    "approach_height_m": 0.15,
+    "wait_s": 0.2,
+    "tool_mass_kg": 3.0
+  },
+  "objects": [
+    {
+      "id": "pallet",
+      "name": "托盘",
+      "category": "Table",
+      "static": true,
+      "size_mm": [
+        1200,
+        1000,
+        150
+      ],
+      "pose_mm": [
+        900,
+        0,
+        75
+      ],
+      "rpy_deg": [
+        0,
+        0,
+        0
+      ],
+      "mass_kg": 20
+    },
+    {
+      "id": "box_01",
+      "name": "纸箱 1",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        -220.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_02",
+      "name": "纸箱 2",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        -220.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_03",
+      "name": "纸箱 3",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        -220.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_04",
+      "name": "纸箱 4",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        0.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_05",
+      "name": "纸箱 5",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        0.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_06",
+      "name": "纸箱 6",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        0.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_07",
+      "name": "纸箱 7",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        220.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_08",
+      "name": "纸箱 8",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        220.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_09",
+      "name": "纸箱 9",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        220.0,
+        250.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_10",
+      "name": "纸箱 10",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        -220.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_11",
+      "name": "纸箱 11",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        -220.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_12",
+      "name": "纸箱 12",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        -220.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_13",
+      "name": "纸箱 13",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        0.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_14",
+      "name": "纸箱 14",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        0.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_15",
+      "name": "纸箱 15",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        0.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_16",
+      "name": "纸箱 16",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        220.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_17",
+      "name": "纸箱 17",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        220.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_18",
+      "name": "纸箱 18",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        220.0,
+        450.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_19",
+      "name": "纸箱 19",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        -220.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_20",
+      "name": "纸箱 20",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        -220.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_21",
+      "name": "纸箱 21",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        -220.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_22",
+      "name": "纸箱 22",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        0.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_23",
+      "name": "纸箱 23",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        0.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_24",
+      "name": "纸箱 24",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        0.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_25",
+      "name": "纸箱 25",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        600.0,
+        220.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_26",
+      "name": "纸箱 26",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        900.0,
+        220.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    },
+    {
+      "id": "box_27",
+      "name": "纸箱 27",
+      "category": "Workpiece",
+      "static": false,
+      "size_mm": [
+        300,
+        200,
+        200
+      ],
+      "pose_mm": [
+        850,
+        -550,
+        300
+      ],
+      "rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "target_pose_mm": [
+        1200.0,
+        220.0,
+        650.0
+      ],
+      "target_rpy_deg": [
+        180,
+        0,
+        0
+      ],
+      "mass_kg": 10.0
+    }
+  ]
+}
