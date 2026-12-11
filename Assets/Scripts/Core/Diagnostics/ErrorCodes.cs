@@ -37,6 +37,12 @@ namespace RoboSim.Core.Diagnostics
         public const string M3InvalidParameters = "ERR-M3-003";
         /// <summary>No feasible velocity profile: path cannot satisfy joint limits.</summary>
         public const string M3Infeasible = "ERR-M3-004";
+        /// <summary>Dynamics parameters are not ready (missing links or joints).</summary>
+        public const string M4ParamsNotReady = "ERR-M4-001";
+        /// <summary>Payload mass is negative or non-finite.</summary>
+        public const string M4InvalidPayload = "ERR-M4-002";
+        /// <summary>Dynamics produced NaN or infinity.</summary>
+        public const string M4Numerical = "ERR-M4-003";
         /// <summary>Telemetry buffer full; recording stopped.</summary>
         public const string M8BufferFull = "ERR-M8-002";
         /// <summary>Simulation step or frame exceeded budget.</summary>
