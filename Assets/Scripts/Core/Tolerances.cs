@@ -12,6 +12,15 @@ namespace RoboSim.Core
         /// <summary>Joint-angle recovery tolerance in radians.</summary>
         public const double JointAngle = 1e-6;
 
+        /// <summary>Joint-limit boundary tolerance in radians; equality within this band is legal.</summary>
+        public const double JointLimit = 1e-9;
+
+        /// <summary>Upper bound for the Jacobian condition number before it is treated as infinite.</summary>
+        public const double ConditionNumberMaximum = 1e12;
+
+        /// <summary>Floor applied to eigenvalues before taking square roots or logs.</summary>
+        public const double EigenvalueFloor = 1e-24;
+
         /// <summary>General-purpose cartesian comparison tolerance in meters.</summary>
         public const double Cartesian = 1e-6;
 
