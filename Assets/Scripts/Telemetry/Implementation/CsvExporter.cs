@@ -19,6 +19,12 @@ namespace RoboSim.Telemetry.Implementation
         /// <summary>StreamWriter buffer size in bytes (64 KiB, M08 §5.5).</summary>
         private const int BufferSize = 65536;
 
+        /// <summary>
+        /// Characters reserved for one staged row. Thirty columns with four to six decimals stay
+        /// far below this bound; the constant keeps the worst-case row inside the staging buffer.
+        /// </summary>
+        private const int RowCharBudget = 512;
+
         /// <summary>Fixed column order; never reordered (data dictionary §5.1).</summary>
         private const string ColumnHeader =
             "time_s,frame_index,robot_id," +
@@ -144,10 +150,35 @@ namespace RoboSim.Telemetry.Implementation
                 writer.Write(CsvFormat.NewLine);
             }
 
+            // Rows are staged in a fixed char buffer and handed to the writer in large blocks.
+            // The original implementation issued about 30 writer calls plus 30 transient strings
+            // per row, which dominated the U-08 budget on Mono. The produced characters are
+            // identical to the string-based path (CsvFormatParityTests pins that equivalence).
+            var staged = new char[BufferSize];
+            int used = 0;
             for (int index = 0; index < samples.Count; index++)
             {
-                WriteRow(writer, samples[index], options);
+                if (used + RowCharBudget > staged.Length)
+                {
+                    WriteStaged(writer, staged, used);
+                    used = 0;
+                }
+
+                used = WriteRow(staged, used, samples[index], options);
             }
+
+            WriteStaged(writer, staged, used);
+        }
+
+        /// <summary>Hands the staged characters to the writer.</summary>
+        private static void WriteStaged(TextWriter writer, char[] staged, int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            writer.Write(staged, 0, count);
         }
 
         /// <summary>Writes the three '#' reproduction lines from data dictionary §5.4.</summary>
@@ -178,27 +209,34 @@ namespace RoboSim.Telemetry.Implementation
             writer.Write(CsvFormat.NewLine);
         }
 
-        /// <summary>Writes exactly 30 comma-separated fields followed by CRLF.</summary>
-        private static void WriteRow(TextWriter writer, TelemetrySample sample, TelemetryOptions options)
+        /// <summary>Writes exactly 30 comma-separated fields followed by CRLF; returns the new offset.</summary>
+        private static int WriteRow(
+            char[] buffer,
+            int offset,
+            TelemetrySample sample,
+            TelemetryOptions options)
         {
             int column = 0;
 
-            WriteField(writer, ref column, CsvFormat.FormatSeconds(sample.SimulationTime, 6));
-            WriteField(writer, ref column, CsvFormat.FormatInteger(sample.FrameIndex));
-            WriteField(writer, ref column, CsvFormat.FormatInteger(sample.RobotId));
+            offset = AppendFixedField(buffer, offset, ref column, sample.SimulationTime, 6);
+            offset = AppendIntegerField(buffer, offset, ref column, sample.FrameIndex);
+            offset = AppendIntegerField(buffer, offset, ref column, sample.RobotId);
 
             for (int joint = 0; joint < JointVector.Count; joint++)
             {
-                WriteField(writer, ref column, CsvFormat.FormatRadiansAsDegrees(sample.Joints[joint]));
+                offset = AppendFixedField(buffer, offset, ref column,
+                    sample.Joints[joint] * CsvFormat.DegreesPerRadian, 4);
             }
             for (int joint = 0; joint < JointVector.Count; joint++)
             {
-                WriteField(writer, ref column, CsvFormat.FormatRadiansAsDegrees(sample.JointVelocities[joint]));
+                offset = AppendFixedField(buffer, offset, ref column,
+                    sample.JointVelocities[joint] * CsvFormat.DegreesPerRadian, 4);
             }
             for (int joint = 0; joint < JointVector.Count; joint++)
             {
-                WriteField(writer, ref column,
-                    options.RecordTorque ? CsvFormat.FormatTorque(sample.JointTorques[joint]) : string.Empty);
+                offset = options.RecordTorque
+                    ? AppendFixedField(buffer, offset, ref column, sample.JointTorques[joint], 4)
+                    : AppendEmptyField(buffer, offset, ref column);
             }
 
             Double3 rpy = options.RecordTcpPose
@@ -206,34 +244,66 @@ namespace RoboSim.Telemetry.Implementation
                 : default;
             for (int axis = 0; axis < 3; axis++)
             {
-                WriteField(writer, ref column,
-                    options.RecordTcpPose
-                        ? CsvFormat.FormatMetresAsMillimetres(sample.TcpPose.Position[axis])
-                        : string.Empty);
+                offset = options.RecordTcpPose
+                    ? AppendFixedField(buffer, offset, ref column,
+                        sample.TcpPose.Position[axis] * CsvFormat.MillimetresPerMetre, 3)
+                    : AppendEmptyField(buffer, offset, ref column);
             }
             for (int axis = 0; axis < 3; axis++)
             {
-                WriteField(writer, ref column,
-                    options.RecordTcpPose ? CsvFormat.FormatFixed(rpy[axis], 4) : string.Empty);
+                offset = options.RecordTcpPose
+                    ? AppendFixedField(buffer, offset, ref column, rpy[axis], 4)
+                    : AppendEmptyField(buffer, offset, ref column);
             }
 
-            WriteField(writer, ref column,
-                options.RecordCycleTime ? CsvFormat.FormatSeconds(sample.CycleTime, 4) : string.Empty);
-            WriteField(writer, ref column, CsvFormat.FormatInteger(sample.CycleId));
-            WriteField(writer, ref column, CsvFormat.FormatInteger((int)sample.Flags));
+            offset = options.RecordCycleTime
+                ? AppendFixedField(buffer, offset, ref column, sample.CycleTime, 4)
+                : AppendEmptyField(buffer, offset, ref column);
+            offset = AppendIntegerField(buffer, offset, ref column, sample.CycleId);
+            offset = AppendIntegerField(buffer, offset, ref column, (int)sample.Flags);
 
-            writer.Write(CsvFormat.NewLine);
+            buffer[offset++] = '\r';
+            buffer[offset++] = '\n';
+            return offset;
         }
 
-        /// <summary>Writes one field with a leading comma for every column except the first.</summary>
-        private static void WriteField(TextWriter writer, ref int column, string value)
+        /// <summary>Writes the column separator (everything except the first column) and counts the column.</summary>
+        private static int AppendSeparator(char[] buffer, int offset, ref int column)
         {
             if (column > 0)
             {
-                writer.Write(',');
+                buffer[offset++] = ',';
             }
-            writer.Write(value);
+
             column++;
+            return offset;
         }
+
+        /// <summary>Writes a fixed-point field or nothing when the value is not finite.</summary>
+        private static int AppendFixedField(
+            char[] buffer,
+            int offset,
+            ref int column,
+            double value,
+            int decimals)
+        {
+            offset = AppendSeparator(buffer, offset, ref column);
+            return offset + CsvFormat.FormatFixedToBuffer(value, decimals, buffer, offset);
+        }
+
+        /// <summary>Writes an invariant integer field.</summary>
+        private static int AppendIntegerField(
+            char[] buffer,
+            int offset,
+            ref int column,
+            long value)
+        {
+            offset = AppendSeparator(buffer, offset, ref column);
+            return offset + CsvFormat.FormatIntegerToBuffer(value, buffer, offset);
+        }
+
+        /// <summary>Writes an empty field (disabled column) keeping separators aligned.</summary>
+        private static int AppendEmptyField(char[] buffer, int offset, ref int column) =>
+            AppendSeparator(buffer, offset, ref column);
     }
 }

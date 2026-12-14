@@ -1,4 +1,5 @@
 using System;
+using RoboSim.App.Scenarios.Abstractions;
 using RoboSim.Core.Events;
 using RoboSim.Telemetry.Abstractions;
 using RoboSim.World.Collision.Abstractions;
@@ -6,7 +7,11 @@ using RoboSim.World.Simulation.Abstractions;
 
 namespace RoboSim.App.Bootstrap
 {
-    /// <summary>Composition root. Wires implementations without containing business logic.</summary>
+    /// <summary>
+    /// Composition root of the runtime. It owns no business logic: it wires the clock, the
+    /// scheduler, telemetry and the instance registry, exposes <see cref="Tick"/> for the scene
+    /// driver, and forwards the running state to the clock.
+    /// </summary>
     public sealed class SimulationHost
     {
         /// <summary>Simulation clock.</summary>
@@ -23,6 +28,10 @@ namespace RoboSim.App.Bootstrap
         public ISimulationEventBus EventBus { get; }
         /// <summary>Command queue.</summary>
         public ISimulationCommandQueue CommandQueue { get; }
+        /// <summary>Per-step scheduler (motion → collision → dynamics).</summary>
+        public SimulationScheduler Scheduler { get; }
+        /// <summary>Step and frame timing monitor (M09 §8).</summary>
+        public FrameProfiler Profiler { get; }
 
         private readonly TelemetryStepSink _stepSink;
 
@@ -30,6 +39,14 @@ namespace RoboSim.App.Bootstrap
         public TelemetryStepSink StepSink => _stepSink;
 
         /// <summary>Constructs the host by dependency injection.</summary>
+        /// <param name="clock">Authoritative fixed-step clock.</param>
+        /// <param name="registry">Instance registry.</param>
+        /// <param name="collisionWorld">Collision world shared with the instances.</param>
+        /// <param name="recorder">Telemetry recording channel.</param>
+        /// <param name="liveTelemetry">Live telemetry channel.</param>
+        /// <param name="eventBus">Strongly typed event bus.</param>
+        /// <param name="commandQueue">Deferred command queue.</param>
+        /// <param name="log">Optional log sink used by the profiler's overload warnings.</param>
         public SimulationHost(
             ISimulationClock clock,
             IRobotInstanceRegistry registry,
@@ -37,7 +54,8 @@ namespace RoboSim.App.Bootstrap
             ITelemetryRecorder recorder,
             ILiveTelemetry liveTelemetry,
             ISimulationEventBus eventBus,
-            ISimulationCommandQueue commandQueue)
+            ISimulationCommandQueue commandQueue,
+            ILogSink log = null)
         {
             Clock = clock ?? throw new ArgumentNullException(nameof(clock));
             Registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -46,10 +64,35 @@ namespace RoboSim.App.Bootstrap
             LiveTelemetry = liveTelemetry ?? throw new ArgumentNullException(nameof(liveTelemetry));
             EventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
             CommandQueue = commandQueue ?? throw new ArgumentNullException(nameof(commandQueue));
+
+            Profiler = new FrameProfiler(log);
+            Scheduler = new SimulationScheduler(Registry, Profiler);
             _stepSink = new TelemetryStepSink(clock, registry, recorder, liveTelemetry);
+
+            // The scheduler must be the first listener so samples observe the post-dynamics state.
+            Clock.AddStepListener(Scheduler.OnStep);
         }
 
         /// <summary>Installs the telemetry callback on the clock. Call once after construction.</summary>
         public void InitializeStepHooks() => _stepSink.Initialize();
+
+        /// <summary>Attaches the scenario advanced by the scheduler.</summary>
+        /// <param name="scenario">Scenario to advance; null detaches.</param>
+        /// <param name="robotId">Robot id owned by the scenario.</param>
+        public void SetScenario(IScenario scenario, int robotId) => Scheduler.SetScenario(scenario, robotId);
+
+        /// <summary>
+        /// Advances the simulation by real elapsed time; the clock converts it into whole fixed
+        /// steps (AR-01/AR-03). The scene driver calls this from its Update.
+        /// </summary>
+        /// <param name="realDeltaTime">Real seconds elapsed since the previous frame.</param>
+        public void Tick(double realDeltaTime)
+        {
+            long startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+            Clock.Tick(realDeltaTime);
+            Profiler.RecordFrame(
+                (System.Diagnostics.Stopwatch.GetTimestamp() - startTimestamp)
+                * 1000d / System.Diagnostics.Stopwatch.Frequency);
+        }
     }
 }

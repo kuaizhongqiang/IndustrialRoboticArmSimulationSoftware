@@ -61,6 +61,184 @@ namespace RoboSim.Telemetry.Implementation
             return rounded.ToString(FixedFormats[decimals], CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Upper bound of characters produced by <see cref="FormatFixedToBuffer"/> for one value.
+        /// </summary>
+        public const int MaxFixedChars = 40;
+
+        /// <summary>Above this magnitude the buffer path falls back to the string path.</summary>
+        private const double FixedBufferLimit = 1e12d;
+
+        private static readonly long[] PowersOfTen = BuildPowersOfTen();
+        private static readonly double[] PowersOfTenDouble = BuildPowersOfTenDouble();
+
+        private static long[] BuildPowersOfTen()
+        {
+            var values = new long[16];
+            long current = 1L;
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = current;
+                if (i < values.Length - 1)
+                {
+                    current *= 10L;
+                }
+            }
+
+            return values;
+        }
+
+        private static double[] BuildPowersOfTenDouble()
+        {
+            var values = new double[16];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = Math.Pow(10d, i);
+            }
+
+            return values;
+        }
+
+        /// <summary>
+        /// Allocation-free equivalent of <see cref="FormatFixed"/>: writes the same characters into
+        /// <paramref name="buffer"/> at <paramref name="offset"/> and returns the character count
+        /// (0 when the value is not finite, mirroring the empty-field rule).
+        /// </summary>
+        /// <param name="value">Value in its final export unit.</param>
+        /// <param name="decimals">Digits after the decimal point (0..15).</param>
+        /// <param name="buffer">Destination buffer; must hold <see cref="MaxFixedChars"/> free chars.</param>
+        /// <param name="offset">First free index in <paramref name="buffer"/>.</param>
+        /// <returns>Number of characters written.</returns>
+        /// <remarks>
+        /// The 200k-row export formats about five million values; Mono's
+        /// <c>double.ToString("F4")</c> plus <see cref="Math.Round(double,int,MidpointRounding)"/>
+        /// dominated the U-08 budget. Rounding order is preserved exactly: the magnitude is scaled
+        /// by 10^decimals and rounded once, which is what <see cref="FormatFixed"/> performs.
+        /// </remarks>
+        public static int FormatFixedToBuffer(double value, int decimals, char[] buffer, int offset)
+        {
+            if (buffer == null)
+            {
+                throw new ArgumentNullException(nameof(buffer));
+            }
+            if (decimals < 0 || decimals > 15)
+            {
+                throw new ArgumentOutOfRangeException(nameof(decimals));
+            }
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return 0;
+            }
+
+            double magnitude = value < 0d ? -value : value;
+            if (magnitude >= FixedBufferLimit)
+            {
+                return CopyText(FormatFixed(value, decimals), buffer, offset);
+            }
+
+            long scale = PowersOfTen[decimals];
+            long units = (long)Math.Round(magnitude * PowersOfTenDouble[decimals], MidpointRounding.AwayFromZero);
+
+            int start = offset;
+            if (value < 0d && units != 0L)
+            {
+                buffer[offset++] = '-';
+            }
+
+            long whole = units / scale;
+            long fraction = units - (whole * scale);
+            offset += WriteUnsignedInteger(whole, buffer, offset);
+
+            if (decimals > 0)
+            {
+                buffer[offset++] = '.';
+                long divisor = scale / 10L;
+                while (divisor > 0L)
+                {
+                    buffer[offset++] = (char)('0' + (int)((fraction / divisor) % 10L));
+                    divisor /= 10L;
+                }
+            }
+
+            return offset - start;
+        }
+
+        /// <summary>Allocation-free equivalent of <see cref="FormatInteger"/>; returns the character count.</summary>
+        /// <param name="value">Signed 64-bit integer.</param>
+        /// <param name="buffer">Destination buffer; must hold at least 20 free chars.</param>
+        /// <param name="offset">First free index in <paramref name="buffer"/>.</param>
+        /// <returns>Number of characters written.</returns>
+        public static int FormatIntegerToBuffer(long value, char[] buffer, int offset)
+        {
+            if (buffer == null)
+            {
+                throw new ArgumentNullException(nameof(buffer));
+            }
+            if (value < 0L)
+            {
+                if (value == long.MinValue)
+                {
+                    return CopyText(value.ToString(CultureInfo.InvariantCulture), buffer, offset);
+                }
+
+                buffer[offset] = '-';
+                return 1 + WriteUnsignedInteger(-value, buffer, offset + 1);
+            }
+
+            return WriteUnsignedInteger(value, buffer, offset);
+        }
+
+        /// <summary>Writes a non-negative integer as decimal characters; returns the character count.</summary>
+        /// <param name="value">Non-negative value.</param>
+        /// <param name="buffer">Destination buffer; must hold at least 19 free chars.</param>
+        /// <param name="offset">First free index in <paramref name="buffer"/>.</param>
+        /// <returns>Number of characters written.</returns>
+        public static int WriteUnsignedInteger(long value, char[] buffer, int offset)
+        {
+            if (buffer == null)
+            {
+                throw new ArgumentNullException(nameof(buffer));
+            }
+            if (value < 0L)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+            if (value == 0L)
+            {
+                buffer[offset] = '0';
+                return 1;
+            }
+
+            int digits = 0;
+            long remaining = value;
+            while (remaining > 0L)
+            {
+                digits++;
+                remaining /= 10L;
+            }
+
+            int end = offset + digits - 1;
+            remaining = value;
+            for (int index = end; index >= offset; index--)
+            {
+                buffer[index] = (char)('0' + (int)(remaining % 10L));
+                remaining /= 10L;
+            }
+
+            return digits;
+        }
+
+        private static int CopyText(string text, char[] buffer, int offset)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return 0;
+            }
+
+            text.CopyTo(0, buffer, offset, text.Length);
+            return text.Length;
+        }
+
         /// <summary>Converts radians to degrees and formats with four decimals (F4).</summary>
         /// <param name="radians">Angle or angular velocity in radians (or rad/s).</param>
         /// <returns>Degrees (or deg/s) as a fixed-point string; empty for non-finite input.</returns>

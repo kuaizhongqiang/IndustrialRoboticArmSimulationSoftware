@@ -26,6 +26,7 @@ namespace RoboSim.App.Bootstrap
 
         private long _stepCounter;
         private bool _wasRecording;
+        private bool _initialized;
 
         /// <summary>
         /// Constructs the sink. The clock callback is not installed until <see cref="Initialize"/> is called.
@@ -68,10 +69,19 @@ namespace RoboSim.App.Bootstrap
             _sampleEveryNSteps = effective.SampleEveryNSteps;
         }
 
-        /// <summary>Registers the telemetry callback on the simulation clock.</summary>
+        /// <summary>
+        /// Appends the telemetry callback to the clock's step listeners. The scheduler registers
+        /// first so samples observe the state produced by motion, collision and dynamics (AR-09).
+        /// </summary>
         public void Initialize()
         {
-            _clock.SetStepCallback(OnStep);
+            if (_initialized)
+            {
+                return;
+            }
+
+            _initialized = true;
+            _clock.AddStepListener(OnStep);
             if (_cycleTimingProvider == null)
             {
                 _log?.Log(
