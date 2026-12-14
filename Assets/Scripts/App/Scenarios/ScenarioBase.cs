@@ -4,7 +4,9 @@ using RoboSim.App.Scenarios.Abstractions;
 using RoboSim.Core;
 using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
+using RoboSim.Core.Numerics;
 using RoboSim.Robot.Instance.Abstractions;
+using RoboSim.Robot.Model.Abstractions;
 using RoboSim.Robot.Teaching;
 using RoboSim.Robot.Teaching.Abstractions;
 
@@ -68,6 +70,18 @@ namespace RoboSim.App.Scenarios
 
         /// <summary>Peak absolute J2/J3 torque (N*m).</summary>
         protected double TorquePeak { get; set; }
+
+        /// <summary>Torque ratio at or above which a warning is raised (M07 §5.5: 80% of rated).</summary>
+        public const double TorqueWarningRatio = 0.8d;
+
+        /// <summary>Highest |torque| / <see cref="JointDescriptor.RatedTorque"/> over the six axes.</summary>
+        protected double TorqueRatio { get; set; }
+
+        /// <summary>True when some axis reached 80% of its rated torque.</summary>
+        public bool TorqueWarning => TorqueRatio >= TorqueWarningRatio;
+
+        /// <summary>True when some axis exceeded its rated torque (near limit / over limit).</summary>
+        public bool TorqueOverload => TorqueRatio > 1d;
 
         /// <inheritdoc/>
         public ScenarioMetrics Metrics
@@ -294,17 +308,32 @@ namespace RoboSim.App.Scenarios
         /// <summary>Called when the scenario faults.</summary>
         protected virtual void OnFault(string message) { }
 
-        /// <summary>Updates the peak J2/J3 torque using the instance's last dynamics result.</summary>
+        /// <summary>
+        /// Updates the peak J2/J3 torque and the rated-torque ratio using the instance's last dynamics
+        /// result. Axes without <c>rated_torque_nm</c> (AR-10: never guessed) are skipped, so the
+        /// criterion stays off for them.
+        /// </summary>
         protected void TrackTorque()
         {
             if (Instance == null)
             {
                 return;
             }
-            double j2 = Math.Abs(Instance.JointTorques.J2);
-            double j3 = Math.Abs(Instance.JointTorques.J3);
-            double peak = Math.Max(j2, j3);
+            JointVector torques = Instance.JointTorques;
+            double peak = Math.Max(Math.Abs(torques.J2), Math.Abs(torques.J3));
             if (peak > TorquePeak) TorquePeak = peak;
+
+            IReadOnlyList<JointDescriptor> joints = Instance.Model.Joints;
+            for (int index = 0; index < joints.Count && index < JointVector.Count; index++)
+            {
+                double? rated = joints[index].RatedTorque;
+                if (!rated.HasValue || rated.Value <= 0d)
+                {
+                    continue;
+                }
+                double ratio = Math.Abs(torques[index]) / rated.Value;
+                if (ratio > TorqueRatio) TorqueRatio = ratio;
+            }
         }
 
         /// <summary>Sets a fault message without changing state; used by validation helpers.</summary>

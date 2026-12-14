@@ -6,7 +6,7 @@
   "variant": "12 kg / 1.65 m",
   "source": {
     "urdf": "ros-industrial/abb@45f4769",
-    "manual": null,
+    "manual": "ABB Product specification IRB 2600, 3HAC035959-001 Rev AE — §1.5.4 Wrist torque, §1.8.3 Velocity",
     "cad": null,
     "inertia_note": "关节加速度按 v_max/0.25s 估算；连杆质量/质心/惯量由 collision STL 均匀密度积分估算（Tools/estimate_model_params.py）；整机质量与重复定位精度为估算值，非厂商数据。",
     "flange_chain": ["joint_6-flange", "link_6-tool0"],
@@ -35,8 +35,34 @@
       "links[].inertia_kgm2",
       "links[].mass_kg",
       "repeatability_mm",
-      "total_mass_kg"
-    ]
+      "total_mass_kg",
+      "joints[1..5].rated_torque_nm"
+    ],
+    "torque_basis": "rated_torque_nm = RNEA 最不利位形静态重力矩（含连杆自重与额定负载）× 1.5；轴4/5/6 已用厂商腕部扭矩做量级校核。负载工况：rated_payload 12 kg，质心位于 TCP 系 (0.1, 0, 0) m（垂直法兰法向 100 mm 偏置，模拟夹爪+工件）。J1 为竖直轴，重力沿该轴分量不产生力矩（静态重力矩恒为 0），故未配置。注意连杆质量/惯量为 STL 均匀密度估算值（见 inertia_note），故 J2/J3 额定力矩含该估算误差。",
+    "torque_probe": {
+      "method": "InverseDynamicsSolver.GravityTorque，零速度零加速度；限位内网格 J1/J4/J5/J6 步长 45°、J2/J3 步长 15°（6959358 组）+ 坐标下降细化，2026-12-14",
+      "max_static_torque_nm": {
+        "J1": 0.0,
+        "J2": 829.383,
+        "J3": 243.963,
+        "J4": 15.596,
+        "J5": 15.501,
+        "J6": 11.772
+      },
+      "worst_config_deg": {
+        "J2": [-180.0, 90.3, -73.9, -168.0, 65.6, -175.0],
+        "J3": [-180.0, 94.5, -78.1, -168.0, 65.6, -175.0],
+        "J4": [-180.0, 95.0, -95.0, 400.0, 95.2, -265.0],
+        "J5": [-180.0, -154.5, 75.0, -180.6, -30.0, -180.6],
+        "J6": [-180.0, -154.5, -35.0, -308.6, 15.0, 400.0]
+      }
+    },
+    "official_wrist_torque_nm": {
+      "axis4_5": 21.8,
+      "axis6": 10.0,
+      "note": "厂商给出的负载项允许扭矩，不含连杆自重；仅作量级校核，不作阈值",
+      "ref": "ABB 3HAC035959-001 Rev AE §1.5.4"
+    }
   },
   "rated_payload_kg": 12.0,
   "total_mass_kg": 230.0,
@@ -100,7 +126,8 @@
       "max_deg": 94.99640243269049,
       "max_velocity_deg_s": 174.9813106329534,
       "max_acceleration_deg_s2": 699.925243,
-      "max_jerk_deg_s3": 6999.25243
+      "max_jerk_deg_s3": 6999.25243,
+      "rated_torque_nm": 1244.07
     },
     {
       "index": 2,
@@ -125,7 +152,8 @@
       "max_deg": 75.00017538262476,
       "max_velocity_deg_s": 174.9813106329534,
       "max_acceleration_deg_s2": 699.925243,
-      "max_jerk_deg_s3": 6999.25243
+      "max_jerk_deg_s3": 6999.25243,
+      "rated_torque_nm": 365.94
     },
     {
       "index": 3,
@@ -150,7 +178,8 @@
       "max_deg": 399.9818367808277,
       "max_velocity_deg_s": 359.9893826806963,
       "max_acceleration_deg_s2": 1439.957531,
-      "max_jerk_deg_s3": 14399.57531
+      "max_jerk_deg_s3": 14399.57531,
+      "rated_torque_nm": 23.39
     },
     {
       "index": 4,
@@ -175,7 +204,8 @@
       "max_deg": 119.97736230039438,
       "max_velocity_deg_s": 359.9893826806963,
       "max_acceleration_deg_s2": 1439.957531,
-      "max_jerk_deg_s3": 14399.57531
+      "max_jerk_deg_s3": 14399.57531,
+      "rated_torque_nm": 23.25
     },
     {
       "index": 5,
@@ -200,7 +230,8 @@
       "max_deg": 399.9818367808277,
       "max_velocity_deg_s": 500.02026781066945,
       "max_acceleration_deg_s2": 2000.081071,
-      "max_jerk_deg_s3": 20000.81071
+      "max_jerk_deg_s3": 20000.81071,
+      "rated_torque_nm": 17.66
     }
   ],
   "links": [
