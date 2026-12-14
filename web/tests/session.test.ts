@@ -168,6 +168,27 @@ describe('UnitySession 命令与回执', () => {
     await expect(pending).resolves.toEqual({ id, ok: false, code: 'ERR-M8-001', message: '关节超限' });
   });
 
+  it('resultType 声明为事实的命令（scenario.load）仍按 command.result 回执（M11 §3）', async () => {
+    const { session, sent, emit } = createFixture();
+    await session.start();
+    emit(envelope('boot.ready', {}));
+
+    const pending = session.sendCommand('scenario.load', { scenarioId: 'PickAndPlace' });
+    const id = sent.at(-1)?.id;
+    expect(id).toBe('c1:1');
+
+    emit(envelope('command.result', { id, ok: true, code: '', message: '' }));
+    await expect(pending).resolves.toMatchObject({ id, ok: true });
+
+    // 生效仍以独立事实 scenario.loaded 为准（视图层用 on() 等待）
+    const loaded: unknown[] = [];
+    session.on('scenario.loaded', (payload) => {
+      loaded.push(payload);
+    });
+    emit(envelope('scenario.loaded', { scenarioId: 'PickAndPlace', robotId: 1 }));
+    expect(loaded).toEqual([{ scenarioId: 'PickAndPlace', robotId: 1 }]);
+  });
+
   it('command.result 的 id 不匹配时不 resolve 其他命令', async () => {
     const { session, emit } = createFixture();
     await session.start();

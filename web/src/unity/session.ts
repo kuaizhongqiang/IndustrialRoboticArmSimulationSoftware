@@ -293,14 +293,8 @@ class UnitySessionImpl implements UnitySession {
     if (meta === undefined || meta.kind !== 'command') {
       return Promise.reject(new SessionError(WEB_CODES.invalidCommand, `不是命令类型：${type}`));
     }
-    if (meta.resultType !== 'command.result') {
-      return Promise.reject(
-        new SessionError(
-          WEB_CODES.unsupportedResultType,
-          `${type} 的回执是 ${meta.resultType ?? '无'}（不带 id，无法按 id 关联），请改用 send() + on()`,
-        ),
-      );
-    }
+    // 契约（bridge.json，M11 §3）规定所有命令统一回 command.result；
+    // 附带事实（scenario.loaded / focus.done / telemetry.data）由视图层用 on() 等待。
     if (!this.isReady() || this.host === null) {
       this.count({ dropped: 1 });
       return Promise.reject(new SessionError(WEB_CODES.bridgeNotReady, '引擎未就绪：命令已丢弃（M11 §5）'));
