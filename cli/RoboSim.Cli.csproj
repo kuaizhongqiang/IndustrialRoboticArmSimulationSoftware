@@ -15,11 +15,27 @@
     <AssemblyVersion>0.1.0.0</AssemblyVersion>
     <FileVersion>0.1.0.0</FileVersion>
     <Description>RoboSim kernel CLI and local control-channel server (M12).</Description>
+    <!--
+      Core/ and Telemetry/ are nested wrapper projects with their own obj/bin output.
+      The default glob would otherwise swallow their generated AssemblyInfo.cs files.
+    -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Core/**;Telemetry/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Kestrel / Minimal API for the loopback control channel (M12 §3). No NuGet packages. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Kernel CLI references the engine-independent assemblies only (M12 §2): both are compiled
+      with noEngineReferences: true in Unity and carry no UnityEngine dependency.
+      RoboSim.Core brings Newtonsoft.Json transitively (RobotModelLoader), which is exactly the
+      package the Unity project uses, so parsing behaves identically on both sides.
+    -->
+    <ProjectReference Include="Core/RoboSim.Core.csproj" />
+    <ProjectReference Include="Telemetry/RoboSim.Telemetry.csproj" />
   </ItemGroup>
 
 </Project>

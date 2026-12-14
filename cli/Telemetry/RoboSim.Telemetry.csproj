@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style wrapper for the Unity assembly definition RoboSim.Telemetry
+    (Assets/Scripts/Telemetry/RoboSim.Telemetry.asmdef, noEngineReferences: true).
+    The kernel CLI reuses the exact same CsvExporter so a CLI export and an in-engine
+    export are byte-identical at the same build/platform (M12 §2 rule 3, FR-M12-03).
+
+    See cli/Core/RoboSim.Core.csproj for why this project lives in a subdirectory.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>RoboSim.Telemetry</RootNamespace>
+    <AssemblyName>RoboSim.Telemetry</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Description>RoboSim.Telemetry compiled from Assets/Scripts/Telemetry for the headless kernel CLI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Telemetry/**/*.cs"
+             Exclude="../../Assets/Scripts/Telemetry/**/Editor/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/RoboSim.Core.csproj" />
+  </ItemGroup>
+
+</Project>
