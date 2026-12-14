@@ -103,17 +103,25 @@ namespace RoboSim.Tests.EditMode.Scenarios.Support
         public sealed class NullTelemetry : ITelemetryRecorder
         {
             /// <inheritdoc/>
-            public int Count { get; private set; }
+            public bool IsRecording { get; private set; }
             /// <inheritdoc/>
-            public void Start() { }
+            public long SampleCount { get; private set; }
             /// <inheritdoc/>
-            public void Stop() { }
+            public TelemetrySample? Latest => null;
             /// <inheritdoc/>
-            public bool Record(in TelemetrySample sample)
-            {
-                Count++;
-                return true;
-            }
+            public IReadOnlyList<TelemetrySample> Buffer => Array.Empty<TelemetrySample>();
+            /// <inheritdoc/>
+            /// <remarks>No-op accessors: this test double never raises the event.</remarks>
+            public event Action BufferFull { add { } remove { } }
+
+            /// <inheritdoc/>
+            public void Start(int robotId, TelemetryOptions options) => IsRecording = true;
+            /// <inheritdoc/>
+            public void Stop() => IsRecording = false;
+            /// <inheritdoc/>
+            public void Clear() => SampleCount = 0L;
+            /// <inheritdoc/>
+            public void Record(in TelemetrySample sample) => SampleCount++;
         }
     }
 }

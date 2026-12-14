@@ -43,6 +43,8 @@ namespace RoboSim.Core.Diagnostics
         public const string M4InvalidPayload = "ERR-M4-002";
         /// <summary>Dynamics produced NaN or infinity.</summary>
         public const string M4Numerical = "ERR-M4-003";
+        /// <summary>CSV export failed: the target path is not writable.</summary>
+        public const string M8ExportFailed = "ERR-M8-001";
         /// <summary>Telemetry buffer full; recording stopped.</summary>
         public const string M8BufferFull = "ERR-M8-002";
         /// <summary>Robot id is invalid or already registered.</summary>
