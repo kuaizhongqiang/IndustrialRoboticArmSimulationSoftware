@@ -29,6 +29,12 @@ export const RESIZE_DEBOUNCE_MS = 100;
 /** 幂等期望值合并窗口（M11 §2：≥50 ms 合并 + 同值去重）。 */
 export const EXPECTATION_MERGE_MS = 50;
 
+/**
+ * 画布拾取的点击 / 拖拽判定阈值（px，M10 §4）。
+ * 位移小于该值才算点击；超过视为轨道相机拖拽，不发 `interact.pick`。
+ */
+export const PICK_DRAG_THRESHOLD_PX = 4;
+
 /** 告警列表上界（M10 §2：最多 200 条）。 */
 export const ALERT_BUFFER_MAX = 200;
 
@@ -96,6 +102,11 @@ export const WEB_CAPABILITIES = [
   'scenario.load',
   'telemetry.export',
   'waypoint.record',
+  'waypoint.rename',
+  'waypoint.delete',
+  'waypoint.move',
+  'program.step',
+  'interact.pick',
 ] as const;
 
 /**

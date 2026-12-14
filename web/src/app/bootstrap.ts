@@ -16,9 +16,17 @@ import { createSessionStore } from '../stores/state';
 import type { SessionState } from '../stores/state';
 import { createUnitySession } from '../unity/session';
 import { createUnityLoader } from '../unity/loader';
-import { TELEMETRY_EXPORT_COLUMNS, TELEMETRY_EXPORT_FORMAT } from '../config/app';
+import { TELEMETRY_EXPORT_COLUMNS, TELEMETRY_EXPORT_FORMAT, COMMAND_TIMEOUT_MS } from '../config/app';
 import { createTelemetryExporter } from './telemetryExport';
 import { bindCameraControls, createCameraSync, createOrbitCamera } from './camera';
+import { bindPicking } from './picking';
+import {
+  applyRobotLimits,
+  clearJointLimits,
+  createJointLimitsHolder,
+  readRobotLimits,
+  readScenarioRobotId,
+} from './robotLimits';
 import {
   DEFAULT_JOINT_REFRESH_HZ,
   DEFAULT_POSE_REFRESH_HZ,
@@ -132,7 +140,13 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
 
   /* ---------- 2.2 视图 ---------- */
   const telemetryChart = createTelemetryChart({ drawHz: CHART_MAX_DRAW_HZ });
+  // 限位来自 `robot.limits` 事实（#87），而 `JointTableOptions.limits` 是只读初值：
+  // `paint()` 只读 `options.limits`（创建时的对象引用），所以必须**原地改写该对象的字段**；
+  // 不能把「外层 ref 的 limits 属性」指向新对象——那样 paint 永远读初始 `undefined`，
+  // UI 恒为 `—` 且无任何报错（会被误判成「引擎还没推」）。
+  const liveLimits = createJointLimitsHolder();
   const jointTable = createJointTable({
+    limits: liveLimits,
     refreshHz: DEFAULT_JOINT_REFRESH_HZ,
     onActiveJoint: (index) => {
       telemetryChart.setActiveJoint(index);
@@ -274,6 +288,37 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   // telemetry.data 分块 → 装配 → Blob 下载（controlBar 只负责发 telemetry.export）
   cleanups.push(telemetryExporter.attach());
 
+  /* ---------- 2.4a 机型限位（`robot.limits`，#87 / Q-25） ---------- */
+  // 换机型：先记目标机型 id 并清空旧表（切换期间宁可全 `—`，不显示上一台限位），
+  // 等新表到达；`robotId` 不匹配的迟到表直接丢弃（比显示错机型安全）。
+  let activeRobotId: number | null = null;
+  cleanups.push(
+    session.on('scenario.loaded', (payload) => {
+      const nextRobotId = readScenarioRobotId(payload);
+      if (nextRobotId === null) {
+        // 载荷不合法：既不更新判定基线，也不清表（否则可能与「引擎不重推」叠加成永久空白）
+        return;
+      }
+      activeRobotId = nextRobotId;
+      clearJointLimits(liveLimits);
+    }),
+  );
+  cleanups.push(
+    session.on('robot.limits', (payload) => {
+      const limits = readRobotLimits(payload);
+      if (limits === null) {
+        return;
+      }
+      if (activeRobotId !== null && limits.robotId !== activeRobotId) {
+        console.warn(
+          `[robot.limits] 丢弃迟到旧表：payload.robotId=${limits.robotId} · 当前=${activeRobotId}`,
+        );
+        return;
+      }
+      applyRobotLimits(liveLimits, limits);
+    }),
+  );
+
   /* ---------- 2.4b 轨道相机（M10 §4：视角在前端计算，经 camera.set 下发） ---------- */
   const camera = createOrbitCamera();
   const cameraSync = createCameraSync({
@@ -294,6 +339,40 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
       cameraSync.request(camera.get());
     }),
   );
+
+  /* ---------- 2.4c 画布拾取（M10 §4：点击 → interact.pick → interact.picked） ---------- */
+  // 选中态来源唯一：引擎回报的 `interact.picked`；未命中（objectId 为空）即清空。
+  let pickedObjectId: string | null = null;
+  const picking = bindPicking({
+    canvas,
+    session,
+    canSend: () => session.ready,
+    onPicked: (objectId) => {
+      if (objectId === null) {
+        if (pickedObjectId !== null) {
+          console.info(`[M10] 拾取未命中：清空选择 ${pickedObjectId}`);
+        }
+        pickedObjectId = null;
+        return;
+      }
+      pickedObjectId = objectId;
+      // 命中 → 复用已有 focus 链路让相机/高亮定位（事实回报走 focus.done）
+      void session
+        .sendCommand('focus.object', { objectId }, COMMAND_TIMEOUT_MS)
+        .then((result) => {
+          if (!result.ok) {
+            console.warn(`[M10] focus.object 未受理：code=${result.code} · ${result.message}`);
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn('[M10] focus.object 无回执（拾取高亮可能未生效）', error);
+        });
+    },
+    onError: (code, message) => {
+      console.warn(`[M10] interact.pick 失败：code=${code} · ${message}`);
+    },
+  });
+  cleanups.push(picking.dispose);
 
   /* ---------- 2.5 引擎加载（失败走 fatal，不留加载遮罩） ---------- */
   const loader = createUnityLoader({
