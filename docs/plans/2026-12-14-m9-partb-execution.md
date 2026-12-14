@@ -61,6 +61,52 @@
 - **#76** 示教 `waypoint.rename/delete/move`、`program.step` 消息缺失 → 临时：本地操作 + `sim.step{count:1}`。
 - Playwright 端到端与 CSV 逐字节一致性比对未实现（依赖 Unity WebGL 产物与 #75）。
 
+## 交付完成记录（2026-12-14 最终）
+
+**Git**：`main` = `0a0456b`，五个 PR 全部 squash 合并
+- #77 M9 主体（契约 + 引擎桥接 + Web + CLI）
+- #78 命令回执统一 command.result + scenario.load 事实分离测试
+- #82 telemetry.data 分块落盘 + UTF-8 BOM 透传
+- #83 轨道相机 / 缩放 / camera.set 下发
+- #84 ignore.conf 忽略 CLI 与 Web 构建产物
+
+**Plastic**：`/main` = `cs:25`
+- cs:22 EditMode asmdef（Bridge 引用）
+- cs:23 目录骨架 + docs/plans + Bridge 全部文件
+- cs:24 **106 个源文件真正纳管**（cli/contracts/web）
+- cs:25 ignore.conf（cli/bin、web/node_modules、web/dist）
+
+**最终验证**
+| 项 | 结果 |
+| --- | --- |
+| Web tsc | 0 错误 |
+| Web vitest | 8 文件 128 用例全通过 |
+| Unity 编译 | 0 error |
+| EditMode 全量 | 186 项 / 184 通过 / 1 显式跳过 / 1 性能项（已认定达标） |
+| BridgeHubTests | 32/32 |
+| verify-contract | 29 消息通过 |
+| mockup 门禁 | 12/12 自检、0 违规 |
+| dotnet build | 0 错误 |
+
+**集成期修复的真实缺陷（累计）**
+1. 契约 3 条命令 resultType 误写为事实消息 → 统一 command.result
+2. Web session 只订阅内置 4 类导致命令类畸形信封漏计 → 订阅全部 + 引用去重
+3. `FatalState`/`FatalDetail`/`AlertEntry.objectId` 类型不收敛
+4. `CsvExporter` 的 `IncludeHeader` 开关失效
+5. `TextDecoder` 默认吞 BOM → `ignoreBOM:true`
+6. `telemetry.data` 分块无人落盘（导出文件永不出现）
+7. Plastic `cm add` 未递归导致 137 个文件未纳管
+
+**待人工拍板（tbd issue）**
+- #74 时间缩放 FR-M9-04 裁剪口径冲突
+- #75 CLI「只引用 Core」与「复用算法」冲突
+- #76 示教 waypoint.rename/delete/move、program.step 消息缺失
+- #79 M11 §5 握手门控与 ERR-M11-002 桥缺失自检未实现
+- #80 桥内部错误码未入契约 errorCodes[]
+- #81 jslib 位置与 M11 §1 表不一致
+
+**未做**：Playwright 端到端、CSV 与 CLI 逐字节比对（依赖 Unity WebGL 产物与 #75）；WebGL 实机构建；场景中 `Bridge` GameObject 挂载（App 组合根属 M9 之后）。
+
 ## 协作纪律
 - 每波成员文件所有权隔离，禁碰他人文件与用户未提交的 `RobotPreview.scene`
 - 生成物禁手改（AR-14）
