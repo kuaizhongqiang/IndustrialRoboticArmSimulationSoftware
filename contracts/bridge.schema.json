@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "bridge.schema.json",
+  "title": "Robo bridge contract source (contracts/bridge.json)",
+  "description": "Validates the single source of truth for the engine/page JSON bridge. Consumed by generate-contract.mjs and verify-contract.mjs.",
+  "type": "object",
+  "required": ["version", "protocol", "generatedTargets", "messages"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "protocol": { "type": "string", "minLength": 1 },
+    "generatedTargets": {
+      "type": "object",
+      "required": ["csharp", "typescript"],
+      "properties": {
+        "csharp": { "type": "string", "minLength": 1 },
+        "typescript": { "type": "string", "minLength": 1 }
+      }
+    },
+    "errorCodes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "degradation": { "type": "object" },
+    "types": { "type": "object" },
+    "messages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "dir",
+          "kind",
+          "channel",
+          "permission",
+          "payload",
+          "sinceVersion",
+          "producer",
+          "consumer",
+          "onLost"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*)*$"
+          },
+          "dir": { "enum": ["upstream", "downstream", "bidirectional"] },
+          "kind": { "enum": ["handshake", "fact", "query", "command", "idempotent", "result"] },
+          "channel": { "enum": ["web", "cli", "both"] },
+          "permission": { "enum": ["read", "control"] },
+          "payload": { "type": "object" },
+          "frequencyLimit": { "type": ["string", "null"] },
+          "producer": { "type": "string", "minLength": 1 },
+          "consumer": { "type": "string", "minLength": 1 },
+          "onLost": { "type": "string", "minLength": 1 },
+          "sinceVersion": { "type": "integer", "minimum": 1 },
+          "requiresId": { "type": "boolean" },
+          "resultType": { "type": "string", "minLength": 1 },
+          "note": { "type": "string" },
+          "safety": { "type": "string" }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "kind": { "const": "command" } },
+              "required": ["kind"]
+            },
+            "then": {
+              "required": ["requiresId", "resultType"],
+              "properties": {
+                "requiresId": { "const": true },
+                "resultType": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
