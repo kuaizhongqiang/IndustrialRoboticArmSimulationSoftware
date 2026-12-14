@@ -248,7 +248,7 @@ PR.topbar = function(opts){
     body:'<div class="u-row">'+
       '<span class="topbar__status"><i class="status-dot ' + dot + '"></i>' + (running?'运行中':'就绪') + '</span>'+
       '<span class="badge badge--info">protocol v1</span>'+
-      '<span class="topbar__meta num">帧 ' + FRAME + ' · t ' + SIM_TIME + ' s · ×' + (opts.scale||'1.0') + '</span>'+
+      '<span class="topbar__meta num">帧 ' + FRAME + ' · t ' + SIM_TIME + ' s</span>'+
     '</div>'
   };
 };
@@ -305,10 +305,10 @@ PR.telemetry = function(){
   };
 };
 
+/* 时间缩放（FR-M9-04 / FR-M10-04）本期裁剪：控件不渲染，sim.timeScale 消息保留未启用。 */
 PR.controlBar = function(opts){
   opts = opts || {};
   var running = !!opts.running;
-  var scale = opts.scale || '1.0';
   var resumeDis = running ? ' disabled' : '';
   var pauseDis = running ? '' : ' disabled';
   return {
@@ -319,10 +319,6 @@ PR.controlBar = function(opts){
         '<button class="btn btn--active" type="button" data-cmd="sim.pause"' + pauseDis + '>暂停</button>'+
         '<button class="btn" type="button" data-cmd="sim.step">单步</button>'+
         '<button class="btn btn--danger" type="button" data-cmd="sim.reset">复位</button>'+
-        '<span class="control-bar__sep"></span>'+
-        '<span class="time-scale"><span>时间缩放</span>'+
-          '<input type="range" min="0.1" max="1" step="0.1" value="' + scale + '" disabled>'+
-          '<span class="num">×' + scale + '</span></span>'+
       '</div>'+
       '<div class="control-bar__strip">'+
         '<span>工况：搬运</span>'+
@@ -526,7 +522,7 @@ function bootScreen(){
 var SCREENS = [
   { id:"boot",         name:"启动 boot",      desc:"加载 / 就绪 / fatal 三态并列，全部玻璃浮层可收放（FR-M10-09）", panelIds:[], render:bootScreen },
   { id:"main-ready",   name:"主界面 · 就绪",   desc:"舞台铺满 + 四周玻璃浮层悬浮，中央留空；遥测胶囊默认收起，点击可展开", panelIds:["topbar","joint-table","tcp-pose","telemetry-chart","control-bar"], render:function(){ return mainApp({collapseTelemetry:true}); } },
-  { id:"main-running", name:"主界面 · 运行中", desc:"读数等宽实时样式 + 控制栏按钮态（暂停激活 / 继续禁用）", panelIds:["joint-table","control-bar"], render:function(){ return mainApp({running:true, scale:"0.5"}); } },
+  { id:"main-running", name:"主界面 · 运行中", desc:"读数等宽实时样式 + 控制栏按钮态（暂停激活 / 继续禁用）", panelIds:["joint-table","control-bar"], render:function(){ return mainApp({running:true}); } },
   { id:"teach-drawer", name:"示教抽屉展开",    desc:"六轴点动 + 速度档 + 点位列表 + 松开即停提示（右侧浮层）", panelIds:["teach-drawer"], render:function(){ return mainApp({running:true, drawer:true}); } },
   { id:"alert",        name:"告警分级",        desc:"info/warning/error/fatal + code/objectId + 2s 去重 ×N", panelIds:["alert-center"], render:function(){ return mainApp({alert:true}); } },
   { id:"scenario",     name:"工况卡片",        desc:"搬运/焊接/码垛 + 载入中/已载入（居中浮层，下半留空给 3D）", panelIds:["scenario-cards"], render:function(){ return mainApp({scenario:true}); } },
@@ -602,11 +598,11 @@ var PANELS = [
   },
   {
     id:"control-bar", name:"控制栏 Control Bar", size:"通栏 · 底部 · inset 20 · 高 120",
-    duty:"承载 sim.resume/pause/step/reset/timeScale 与导出、桥统计，命令必等回执。",
+    duty:"承载 sim.resume/pause/step/reset 与导出、桥统计，命令必等回执（时间缩放本期裁剪，不渲染控件）。",
     closeup:function(){ return floatHTML(PR.controlBar({}), 'float--standalone', 'control-bar'); },
     states:{
       loading:"全部按钮禁用 + “等待就绪”",
-      ready:"继续/暂停/单步/复位/timeScale 均可点",
+      ready:"继续/暂停/单步/复位 均可点（时间缩放已裁剪）",
       empty:"未就绪一律禁用，而非“点了没反应”",
       error:"按钮态回滚 + toast 显示 code",
       offline:"禁用 + “引擎无响应” + 桥统计入口",

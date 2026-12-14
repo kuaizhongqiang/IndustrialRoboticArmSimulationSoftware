@@ -16,13 +16,17 @@ export type MessageType =
   | 'error.report'
   | 'focus.done'
   | 'focus.object'
+  | 'interact.pick'
+  | 'interact.picked'
   | 'jog.start'
   | 'jog.stop'
   | 'log.entries'
   | 'log.query'
   | 'program.pause'
   | 'program.play'
+  | 'program.step'
   | 'program.stop'
+  | 'robot.limits'
   | 'scenario.load'
   | 'scenario.loaded'
   | 'sim.pause'
@@ -35,8 +39,11 @@ export type MessageType =
   | 'step.jump'
   | 'telemetry.data'
   | 'telemetry.export'
+  | 'waypoint.delete'
   | 'waypoint.list'
-  | 'waypoint.record';
+  | 'waypoint.move'
+  | 'waypoint.record'
+  | 'waypoint.rename';
 
 /** Runtime list of all legal message types (sorted by type). */
 export const ALL_TYPES: readonly MessageType[] = [
@@ -48,13 +55,17 @@ export const ALL_TYPES: readonly MessageType[] = [
   'error.report',
   'focus.done',
   'focus.object',
+  'interact.pick',
+  'interact.picked',
   'jog.start',
   'jog.stop',
   'log.entries',
   'log.query',
   'program.pause',
   'program.play',
+  'program.step',
   'program.stop',
+  'robot.limits',
   'scenario.load',
   'scenario.loaded',
   'sim.pause',
@@ -67,8 +78,11 @@ export const ALL_TYPES: readonly MessageType[] = [
   'step.jump',
   'telemetry.data',
   'telemetry.export',
+  'waypoint.delete',
   'waypoint.list',
+  'waypoint.move',
   'waypoint.record',
+  'waypoint.rename',
 ];
 
 export type Direction = 'bidirectional' | 'downstream' | 'upstream';
@@ -96,13 +110,17 @@ export const MESSAGE_META = {
   'error.report': { dir: 'downstream', kind: 'fact', channel: 'both', permission: 'read' },
   'focus.done': { dir: 'downstream', kind: 'fact', channel: 'web', permission: 'read' },
   'focus.object': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
+  'interact.pick': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
+  'interact.picked': { dir: 'downstream', kind: 'fact', channel: 'web', permission: 'read' },
   'jog.start': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'jog.stop': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'log.entries': { dir: 'downstream', kind: 'fact', channel: 'cli', permission: 'read' },
   'log.query': { dir: 'upstream', kind: 'query', channel: 'cli', permission: 'read' },
   'program.pause': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'program.play': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
+  'program.step': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'program.stop': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
+  'robot.limits': { dir: 'downstream', kind: 'fact', channel: 'both', permission: 'read' },
   'scenario.load': { dir: 'upstream', kind: 'command', channel: 'both', permission: 'control', requiresId: true, resultType: 'command.result' },
   'scenario.loaded': { dir: 'downstream', kind: 'fact', channel: 'both', permission: 'read' },
   'sim.pause': { dir: 'upstream', kind: 'command', channel: 'both', permission: 'control', requiresId: true, resultType: 'command.result' },
@@ -115,8 +133,11 @@ export const MESSAGE_META = {
   'step.jump': { dir: 'upstream', kind: 'command', channel: 'cli', permission: 'control', requiresId: true, resultType: 'command.result' },
   'telemetry.data': { dir: 'downstream', kind: 'fact', channel: 'web', permission: 'read' },
   'telemetry.export': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'read', requiresId: true, resultType: 'command.result' },
+  'waypoint.delete': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'waypoint.list': { dir: 'downstream', kind: 'fact', channel: 'web', permission: 'read' },
+  'waypoint.move': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'waypoint.record': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
+  'waypoint.rename': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
 } as const satisfies Record<MessageType, MessageMeta>;
 
 /** JSON envelope exchanged between engine and page. */
