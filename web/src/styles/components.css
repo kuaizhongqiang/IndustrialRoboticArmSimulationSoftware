@@ -1,0 +1,985 @@
+/* =============================================================================
+ * 组件层（由 web/mockups/components.css §1/§4–§15 移植，覆盖 B3 + B4 全部面板）
+ * -----------------------------------------------------------------------------
+ * 依赖：tokens.css + layout.css。
+ * 纪律：只引用 var(--*)，不写颜色 / 尺寸 / 字号字面量；结构关键字与百分比几何除外。
+ * 归属：`web/src/styles/**` 由 web-views 独占（样式唯一 owner）。B4（web-alerts）的
+ *       `.alerts-panel*` / `.alert-list` / `.alert-item*` / `.scenario-*` 与
+ *       `.progress[data-indeterminate]` 已在本文件 §12b 补齐，B4 只消费类名、不改样式。
+ * 已删除：.time-scale（issue #74：时间缩放控件不渲染）。
+ * 新增：.chart 画布、.inline-msg 命令错误码、.empty-state、.is-busy、.bar__fill、
+ *       .progress 不定式动画（契约无进度字段，用真实耗时 + 不定式进度条，不编造百分比）。
+ * ========================================================================== */
+
+/* ---------- 1. 玻璃配方（展开 alpha 0.32 / blur 18 / sat 140% / 方向高光边 / 三层投影） ---------- */
+.glass {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: var(--glass-rim);
+  border-top-color: var(--glass-rim-hi);
+  border-left-color: var(--glass-rim-hi);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
+}
+
+/* ---------- 2. 按钮 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: var(--control-h-sm);
+  padding-inline: var(--sp-3);
+  border: var(--border-w) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.btn:hover {
+  background: var(--bg-glass);
+}
+.btn:focus-visible {
+  outline: var(--border-w) solid var(--brand);
+  outline-offset: var(--sp-1);
+  box-shadow: var(--focus-ring);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn--xs {
+  height: var(--control-h-xs);
+  padding-inline: var(--sp-2);
+  font-size: var(--fs-11);
+}
+.btn--md {
+  height: var(--control-h-md);
+  padding-inline: var(--sp-4);
+  font-size: var(--fs-14);
+}
+.btn--primary {
+  background: var(--brand-weak);
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.btn--primary:hover {
+  background: var(--brand);
+  color: var(--bg-sunken);
+}
+.btn--active {
+  background: var(--brand-weak);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.btn--ghost {
+  background: transparent;
+  color: var(--fg-2);
+  border-color: var(--line);
+}
+.btn--danger {
+  background: var(--error-weak);
+  color: var(--error);
+  border-color: var(--error);
+}
+.btn--danger:hover {
+  background: var(--error);
+  color: var(--bg-sunken);
+}
+.btn--icon {
+  width: var(--control-h-sm);
+  padding-inline: 0;
+}
+.btn__icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+}
+
+/* 等待回执：按钮进入 busy，仍是禁用态（禁乐观更新） */
+.btn.is-busy {
+  position: relative;
+  color: transparent;
+}
+.btn.is-busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--sp-3);
+  height: var(--sp-3);
+  border: var(--border-w) solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  color: var(--fg-2);
+  animation: m9-spin var(--dur-slow) linear infinite;
+}
+@keyframes m9-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---------- 3. 标签 / 徽章 / 状态点 ---------- */
+.tag,
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--control-h-xs);
+  padding-inline: var(--sp-2);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+}
+.badge {
+  border-radius: 999px;
+  font-weight: var(--fw-medium);
+}
+.tag--ok,
+.badge--ok {
+  color: var(--ok);
+  background: var(--ok-weak);
+  border-color: var(--ok);
+}
+.tag--warn,
+.badge--warn {
+  color: var(--warn);
+  background: var(--warn-weak);
+  border-color: var(--warn);
+}
+.tag--error,
+.badge--error {
+  color: var(--error);
+  background: var(--error-weak);
+  border-color: var(--error);
+}
+.tag--info,
+.badge--info {
+  color: var(--info);
+  background: var(--info-weak);
+  border-color: var(--info);
+}
+.tag--fatal,
+.badge--fatal {
+  color: var(--fg);
+  background: var(--fatal);
+  border-color: var(--fatal);
+}
+.tag--brand {
+  color: var(--brand);
+  background: var(--brand-weak);
+  border-color: var(--brand);
+}
+
+.status-dot {
+  display: inline-block;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.status-dot--ok {
+  background: var(--ok);
+}
+.status-dot--warn {
+  background: var(--warn);
+}
+.status-dot--error {
+  background: var(--error);
+}
+.status-dot--info {
+  background: var(--info);
+}
+.status-dot--fatal {
+  background: var(--fatal);
+}
+.status-dot--brand {
+  background: var(--brand);
+}
+.status-dot--offline {
+  background: var(--fg-3);
+}
+
+/* 示例数据标记（未接引擎时显式标注，不冒充真实读数） */
+.fake {
+  display: inline-block;
+  font-size: var(--fs-11);
+  color: var(--warn);
+  border: var(--border-w) solid var(--warn);
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius-xs);
+  vertical-align: middle;
+}
+
+/* ---------- 4. 读数（关节角 / 速度 / 力矩 / 帧号 / 时间）—— 等宽 tabular ---------- */
+.num,
+.readout,
+.stat__value,
+.step__idx,
+.kbd,
+.jog__label,
+.chart__legend,
+.bar__label {
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num-tabular);
+}
+.readout {
+  font-size: var(--fs-16);
+  font-weight: var(--fw-medium);
+  color: var(--fg);
+}
+.readout--lg {
+  font-size: var(--fs-28);
+  font-weight: var(--fw-semibold);
+}
+.readout--sm {
+  font-size: var(--fs-13);
+}
+.readout__unit {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+  margin-inline-start: var(--sp-1);
+}
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-h-xs);
+  height: var(--control-h-xs);
+  padding-inline: var(--sp-1);
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+  background: var(--bg-sunken);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-xs);
+}
+
+/* ---------- 5. 顶栏 ---------- */
+.topbar__brand {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+}
+.topbar__status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-12);
+}
+.topbar__meta {
+  margin-inline-start: auto;
+  font-size: var(--fs-12);
+  color: var(--fg-2);
+}
+
+/* ---------- 6. 表格 / 关节表 ---------- */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.table th,
+.table td {
+  padding: var(--sp-1) var(--sp-2);
+  text-align: end;
+  border-bottom: var(--border-w) solid var(--line);
+}
+.table th:first-child,
+.table td:first-child {
+  text-align: start;
+}
+.table thead th {
+  color: var(--fg-2);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table .axis {
+  font-weight: var(--fw-semibold);
+  color: var(--brand);
+  font-family: var(--font-num);
+}
+.table .torque-hi {
+  color: var(--error);
+}
+.joint-table__name {
+  color: var(--fg-2);
+  font-weight: var(--fw-medium);
+}
+.joint-table__num {
+  text-align: end;
+}
+.joint-table__limit {
+  color: var(--fg-3);
+  font-size: var(--fs-11);
+}
+.joint-table tr.is-active {
+  background: var(--brand-weak);
+}
+.joint-table tr.is-over td {
+  background: var(--error-weak);
+}
+.joint-table tr.is-stale td {
+  opacity: 0.6;
+}
+/* 限位进度条 */
+.bar {
+  display: block;
+  height: var(--sp-1);
+  margin-top: var(--sp-1);
+  background: var(--bg-glass);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+}
+.bar > i,
+.bar__fill {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+.bar.warn > i,
+.bar--warn .bar__fill {
+  background: var(--warn);
+}
+.bar.error > i,
+.bar--error .bar__fill {
+  background: var(--error);
+}
+.bar.is-unavailable {
+  opacity: 0.35;
+}
+
+/* ---------- 7. 键值 / 位姿 ---------- */
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  border-bottom: var(--border-w) dashed var(--line);
+}
+.kv:last-child {
+  border-bottom: 0;
+}
+.kv__k {
+  color: var(--fg-2);
+  font-size: var(--fs-12);
+}
+.kv__v {
+  font-size: var(--fs-13);
+}
+.kv-group-hd {
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+  margin: var(--sp-2) 0 var(--sp-1);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.stat__label {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+}
+.stat__unit {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+}
+.pose__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+.pose__cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg-sunken);
+  border-radius: var(--radius-sm);
+}
+.pose__label {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+}
+
+/* ---------- 8. 控制栏内容（时间缩放按要求不渲染，见 issue #74） ---------- */
+.control-bar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.control-bar__sep {
+  width: var(--border-w);
+  height: var(--control-h-sm);
+  background: var(--line);
+  margin-inline: var(--sp-1);
+}
+.control-bar__clock {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+.control-bar__cmd-hint {
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+  min-height: var(--fs-11);
+}
+.control-bar__strip {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+
+/* ---------- 9. 步骤 / 点动 / 抽屉内容 ---------- */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg-raised);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font-size: var(--fs-13);
+}
+.step--active {
+  color: var(--brand);
+  background: var(--brand-weak);
+  border-color: var(--brand);
+}
+.step--done {
+  color: var(--ok);
+}
+.step__idx {
+  color: var(--fg-3);
+}
+.jog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+.jog-axis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0;
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-md);
+}
+.jog-axis.is-held {
+  border-color: var(--brand);
+  background: var(--brand-weak);
+}
+.jog-axis .btn {
+  touch-action: none; /* 按住即动：阻止触屏滚动打断 pointer 捕获 */
+}
+.speed-tiers {
+  display: flex;
+  gap: var(--sp-2);
+}
+.speed-tiers .btn {
+  flex: 1;
+  padding-inline: 0;
+}
+.hold-note {
+  font-size: var(--fs-11);
+  color: var(--warn);
+  border: var(--border-w) dashed var(--warn);
+  padding: var(--sp-2);
+  border-radius: var(--radius-sm);
+}
+.waypoint {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-1);
+  border-bottom: var(--border-w) solid var(--line);
+  font-size: var(--fs-12);
+}
+.waypoint.is-active {
+  background: var(--brand-weak);
+}
+.waypoint__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waypoint__actions {
+  display: flex;
+  gap: var(--sp-1);
+  flex: none;
+}
+.waypoint__rename {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h-xs);
+  padding-inline: var(--sp-2);
+  background: var(--bg-sunken);
+  color: var(--fg);
+  border: var(--border-w) solid var(--brand);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-ui);
+  font-size: var(--fs-12);
+}
+
+/* ---------- 10. 告警样式（供命令错误码内联提示复用） ---------- */
+.alert {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg-raised);
+  border: var(--border-w) solid var(--line);
+  border-inline-start: var(--sp-1) solid var(--info);
+  border-radius: var(--radius-sm);
+}
+.alert--warn {
+  border-inline-start-color: var(--warn);
+}
+.alert--error {
+  border-inline-start-color: var(--error);
+}
+.alert--fatal {
+  border-inline-start-color: var(--fatal);
+}
+.alert__code {
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num-tabular);
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+}
+.alert__msg {
+  font-size: var(--fs-13);
+  color: var(--fg);
+}
+.alert__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+/* 命令失败 / 超时的内联提示（不阻塞、不打搅三维） */
+.inline-msg {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-xs);
+  border: var(--border-w) solid var(--line);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  font-size: var(--fs-11);
+}
+.inline-msg--warn {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-weak);
+}
+.inline-msg--error {
+  color: var(--error);
+  border-color: var(--error);
+  background: var(--error-weak);
+}
+.inline-msg--info {
+  color: var(--info);
+  border-color: var(--info);
+  background: var(--info-weak);
+}
+/* 底栏 info 宿主若以 data-severity 表达级别（B4 约定），挂同一套色板；
+ * 空串（无告警）天然不命中，不会误着色。 */
+.inline-msg[data-severity="info"] {
+  color: var(--info);
+  border-color: var(--info);
+  background: var(--info-weak);
+}
+.inline-msg[data-severity="warning"] {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-weak);
+}
+.inline-msg[data-severity="error"] {
+  color: var(--error);
+  border-color: var(--error);
+  background: var(--error-weak);
+}
+.inline-msg[data-severity="fatal"] {
+  color: var(--fg);
+  border-color: var(--fatal);
+  background: var(--fatal);
+}
+
+/* 空态 / 降级态文案（不留空行、不填假 0） */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--float-h-xs);
+  color: var(--fg-3);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+/* ---------- 11. 遥测图表（Canvas 2D 自绘，零图表库） ---------- */
+.telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.chart-ph {
+  position: relative;
+  height: var(--chart-h);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.chart-ph__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.chart__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+.chart__key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.chart__swatch {
+  width: var(--sp-3);
+  height: var(--border-w);
+  border-radius: var(--radius-xs);
+  background: var(--brand);
+}
+.chart__swatch--velocity {
+  background: var(--warn);
+}
+
+/* 骨架屏（loading 使用，禁止填 0 冒充读数） */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-sunken), var(--bg-raised), var(--bg-sunken));
+  background-size: 200% 100%;
+  animation: m9-shimmer var(--dur-slow) var(--ease-in-out) infinite;
+  border-radius: var(--radius-xs);
+  height: var(--sp-3);
+  margin: var(--sp-2) 0;
+}
+@keyframes m9-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ---------- 12. 模态（锁输入，一屏一个） ---------- */
+.modal__backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--stage-hud-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  z-index: var(--z-modal);
+}
+.modal__dialog {
+  width: calc(var(--panel-w-md) * 1.5);
+  max-width: 100%;
+  background: var(--glass-fill-solid);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: var(--glass-rim);
+  border-top-color: var(--glass-rim-hi);
+  border-left-color: var(--glass-rim-hi);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
+}
+.modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-h-md);
+  padding-inline: var(--sp-4);
+  border-bottom: var(--border-w) solid var(--line);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+}
+.modal__body {
+  padding: var(--sp-4);
+  font-size: var(--fs-13);
+  color: var(--fg-2);
+}
+.modal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: var(--border-w) solid var(--line);
+}
+
+/* ---------- 12b. 告警中心 / 工况卡片（B4 视图的类名契约，样式由本文件提供） ---------- */
+.alerts-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+}
+.alerts-panel__hd {
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+}
+.alerts-panel__empty {
+  padding: var(--sp-3) 0;
+  text-align: center;
+}
+.alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-12);
+}
+.alert-item--clickable {
+  cursor: pointer;
+}
+.alert-item--clickable:hover {
+  border-color: var(--brand);
+  background: var(--brand-weak);
+}
+.alert-item--clickable:focus-visible {
+  outline: var(--border-w) solid var(--brand);
+  outline-offset: var(--sp-1);
+}
+.alert-item__meta {
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+.alert-item__count {
+  margin-inline-start: auto;
+  font-size: var(--fs-11);
+  color: var(--warn);
+}
+.alert-fatal {
+  background: var(--fatal-weak);
+}
+
+.scenario-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+}
+.scenario-entry__hd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.scenario-entry__title {
+  margin: 0;
+  font-size: var(--fs-14);
+  font-weight: var(--fw-semibold);
+}
+.scenario-entry__active {
+  margin-inline-start: auto;
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+.scenario-entry__status {
+  font-size: var(--fs-11);
+}
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-3);
+}
+.scenario-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--bg-raised);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-md);
+}
+.scenario-card--active {
+  border-color: var(--brand);
+  box-shadow: var(--focus-ring);
+}
+.scenario-card__thumb {
+  height: var(--scenario-thumb-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--bg-raised), var(--bg-sunken));
+  color: var(--fg-2);
+  font-size: var(--fs-12);
+}
+.scenario-card h4 {
+  margin: 0;
+  font-size: var(--fs-14);
+}
+.scenario-card p {
+  margin: 0;
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+.scenario-card__status {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+}
+
+/* 状态钩子：B4 视图用 data-* 属性表达状态（不额外加类名），样式在此挂载。
+ * data-severity = info|warning|error|fatal；data-phase = idle|loading|loaded|error。 */
+.alert-item[data-severity="info"] {
+  border-inline-start: var(--sp-1) solid var(--info);
+}
+.alert-item[data-severity="warning"] {
+  border-inline-start: var(--sp-1) solid var(--warn);
+}
+.alert-item[data-severity="error"] {
+  border-inline-start: var(--sp-1) solid var(--error);
+}
+.alert-item[data-severity="fatal"] {
+  border-inline-start: var(--sp-1) solid var(--fatal);
+}
+.scenario-card[data-phase="loading"] {
+  border-color: var(--warn);
+}
+.scenario-card[data-phase="error"] {
+  border-color: var(--error);
+}
+
+/* ---------- 13. 启动三态卡片 ---------- */
+.boot-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border: var(--glass-rim);
+  border-top-color: var(--glass-rim-hi);
+  border-left-color: var(--glass-rim-hi);
+  border-radius: var(--radius-lg);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: var(--glass-shadow);
+}
+.boot-card h3 {
+  margin: 0;
+  font-size: var(--fs-16);
+}
+.boot-card .stage-name {
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+.boot-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--control-h-md) * 3);
+  font-size: var(--fs-20);
+  letter-spacing: 0.5px;
+  color: var(--brand);
+  border: var(--border-w) dashed var(--line);
+  border-radius: var(--radius-md);
+}
+.boot-msg {
+  font-size: var(--fs-12);
+  margin: 0;
+}
+.boot-view__list {
+  margin: 0;
+  padding-inline-start: var(--sp-5);
+  font-size: var(--fs-11);
+  color: var(--fg-2);
+}
+.progress {
+  height: var(--sp-1);
+  background: var(--bg-glass);
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+}
+.progress > i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transition: width var(--dur-normal) var(--ease-out);
+}
+/* 不定式进度：契约无进度字段时用「真实耗时 + 不定式」表达，不编造百分比 */
+.progress[data-indeterminate="true"] > i {
+  width: 40%;
+  transition: none;
+  animation: m9-indeterminate calc(var(--dur-slow) * 3) var(--ease-in-out) infinite;
+}
+@keyframes m9-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .btn.is-busy::after,
+  .progress[data-indeterminate="true"] > i {
+    animation: none;
+  }
+}
