@@ -46,6 +46,14 @@ export const CAMERA_DEFAULT = {
   targetM: [0, 0, 0.8],
 } as const;
 
+/** 轨道相机限位（M10 §4：镜头不做翻转、不过度拉近/拉远）。 */
+export const CAMERA_LIMITS = {
+  /** 俯仰上限：±89°，避免万向锁与画面翻转。 */
+  maxPitchDeg: 89,
+  minDistanceM: 0.2,
+  maxDistanceM: 10,
+} as const;
+
 /** 画质档位：像素比与阴影开关，供设置面板与 loader 取用。 */
 export const QUALITY_TIERS = {
   low: { pixelRatioMax: 1, shadows: false },

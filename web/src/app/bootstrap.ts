@@ -18,6 +18,7 @@ import { createUnitySession } from '../unity/session';
 import { createUnityLoader } from '../unity/loader';
 import { TELEMETRY_EXPORT_COLUMNS, TELEMETRY_EXPORT_FORMAT } from '../config/app';
 import { createTelemetryExporter } from './telemetryExport';
+import { bindCameraControls, createCameraSync, createOrbitCamera } from './camera';
 import {
   DEFAULT_JOINT_REFRESH_HZ,
   DEFAULT_POSE_REFRESH_HZ,
@@ -273,6 +274,27 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   // telemetry.data 分块 → 装配 → Blob 下载（controlBar 只负责发 telemetry.export）
   cleanups.push(telemetryExporter.attach());
 
+  /* ---------- 2.4b 轨道相机（M10 §4：视角在前端计算，经 camera.set 下发） ---------- */
+  const camera = createOrbitCamera();
+  const cameraSync = createCameraSync({
+    canSend: () => session.ready,
+    send: async (payload) => {
+      try {
+        const result = await session.sendCommand('camera.set', payload);
+        return { ok: result.ok };
+      } catch {
+        return { ok: false };
+      }
+    },
+  });
+  cleanups.push(bindCameraControls({ canvas, camera, sync: cameraSync }));
+  // 引擎就绪后先同步一次默认视角，避免首次交互前画面与前端状态不一致
+  cleanups.push(
+    session.on('boot.ready', () => {
+      cameraSync.request(camera.get());
+    }),
+  );
+
   /* ---------- 2.5 引擎加载（失败走 fatal，不留加载遮罩） ---------- */
   const loader = createUnityLoader({
     canvas,
@@ -314,6 +336,7 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
       }
       loader.dispose();
       telemetryExporter.dispose();
+      cameraSync.dispose();
       session.dispose();
       scenarios.dispose();
       alerts.dispose();
