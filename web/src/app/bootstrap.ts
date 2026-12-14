@@ -16,6 +16,8 @@ import { createSessionStore } from '../stores/state';
 import type { SessionState } from '../stores/state';
 import { createUnitySession } from '../unity/session';
 import { createUnityLoader } from '../unity/loader';
+import { TELEMETRY_EXPORT_COLUMNS, TELEMETRY_EXPORT_FORMAT } from '../config/app';
+import { createTelemetryExporter } from './telemetryExport';
 import {
   DEFAULT_JOINT_REFRESH_HZ,
   DEFAULT_POSE_REFRESH_HZ,
@@ -136,7 +138,26 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
     },
   });
   const tcpPose = createTcpPose({ refreshHz: DEFAULT_POSE_REFRESH_HZ });
-  const controlBar = createControlBar({ session });
+  // 导出：按钮只等 telemetry.export 的 command.result；数据本体由 telemetry.data
+  // 分块事实流到应用层，累积齐后拼 Blob 下载（M11 §3 / AR-13）。
+  const telemetryExporter = createTelemetryExporter({
+    session,
+    onError: (error) => {
+      console.warn(`[M10] 遥测导出失败：code=${error.code} · ${error.message}`);
+    },
+    onDownload: (fileName, byteLength) => {
+      console.info(`[M10] 遥测已下载：${fileName}（${byteLength} 字节）`);
+    },
+  });
+  const controlBar = createControlBar({
+    session,
+    export: { columns: TELEMETRY_EXPORT_COLUMNS, format: TELEMETRY_EXPORT_FORMAT },
+    onExport: (result) => {
+      if (!result.ok) {
+        console.warn(`[M10] telemetry.export 未受理：code=${result.code} · ${result.message}`);
+      }
+    },
+  });
   const teachDrawer = createTeachDrawer({ session });
   const alerts = createAlertsView({
     bridge: session,
@@ -249,6 +270,8 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   );
   cleanups.push(scenarios.attach());
   cleanups.push(jointTable.bindShortcuts());
+  // telemetry.data 分块 → 装配 → Blob 下载（controlBar 只负责发 telemetry.export）
+  cleanups.push(telemetryExporter.attach());
 
   /* ---------- 2.5 引擎加载（失败走 fatal，不留加载遮罩） ---------- */
   const loader = createUnityLoader({
@@ -290,6 +313,7 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
         cleanup();
       }
       loader.dispose();
+      telemetryExporter.dispose();
       session.dispose();
       scenarios.dispose();
       alerts.dispose();

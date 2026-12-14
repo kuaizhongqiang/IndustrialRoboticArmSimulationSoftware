@@ -112,6 +112,49 @@ export const WEB_CODES = {
 export type WebCode = (typeof WEB_CODES)[keyof typeof WEB_CODES];
 
 /**
+ * 遥测导出请求列（M08 §5.3 表头，共 30 列，顺序固定）。
+ * 引擎负责序列化与格式化；页面只声明要哪些列，并把分块拼成 Blob 下载。
+ */
+export const TELEMETRY_EXPORT_COLUMNS = [
+  'time_s',
+  'frame_index',
+  'robot_id',
+  'joint_1_deg',
+  'joint_2_deg',
+  'joint_3_deg',
+  'joint_4_deg',
+  'joint_5_deg',
+  'joint_6_deg',
+  'joint_vel_1_deg_s',
+  'joint_vel_2_deg_s',
+  'joint_vel_3_deg_s',
+  'joint_vel_4_deg_s',
+  'joint_vel_5_deg_s',
+  'joint_vel_6_deg_s',
+  'joint_torque_1_nm',
+  'joint_torque_2_nm',
+  'joint_torque_3_nm',
+  'joint_torque_4_nm',
+  'joint_torque_5_nm',
+  'joint_torque_6_nm',
+  'tcp_x_mm',
+  'tcp_y_mm',
+  'tcp_z_mm',
+  'tcp_rx_deg',
+  'tcp_ry_deg',
+  'tcp_rz_deg',
+  'cycle_time_s',
+  'cycle_id',
+  'flags',
+] as const;
+
+/** 遥测导出格式（M08 §5.1 / M11 §3）。 */
+export const TELEMETRY_EXPORT_FORMAT = 'csv';
+
+/** 分块装配上限：超过即判失败，避免半截文件落盘。 */
+export const TELEMETRY_EXPORT_TIMEOUT_MS = 60_000;
+
+/**
  * fatal 原因码别名（向后兼容 `unity/loader.ts` 的引用）。
  * 与 `WEB_CODES` 同源，避免同一语义出现两套字面量。
  */
