@@ -248,3 +248,146 @@ namespace RoboSim.Tests.EditMode.Bridge
             bool providerCalled = false;
             bridge.SetRobotLimitsProvider(robotId =>
             {
+                providerCalled = true;
+                return new RobotLimitsPayload(robotId, null);
+            });
+
+            Assert.That(bridge.RobotId, Is.EqualTo(-1), "the bridge never invents a robot id");
+
+            bridge.PublishRobotLimits();
+
+            Assert.That(providerCalled, Is.False);
+            Assert.That(transport.Sent, Is.Empty);
+        }
+
+        /// <summary>Loads a shipped model config; ignores the test when the checkout is not reachable.</summary>
+        /// <param name="modelDirectory">Folder under <c>Assets/Robots</c>.</param>
+        /// <param name="fileName">Config file name.</param>
+        /// <returns>Loaded model.</returns>
+        private static IRobotModel LoadRealModel(string modelDirectory, string fileName)
+        {
+            string path = RealConfig(modelDirectory, fileName);
+            if (path == null)
+            {
+                Assert.Ignore("Real model config not available from test working directory: " + modelDirectory + "/" + fileName);
+            }
+
+            Result<IRobotModel> loaded = new RobotModelLoader(new NullLog()).Load(path);
+            Assert.That(loaded.IsSuccess, Is.True, loaded.Message);
+            return loaded.Value;
+        }
+
+        /// <summary>Walks up from the test directory until a shipped <c>Assets/Robots</c> config is found.</summary>
+        /// <param name="model">Model folder.</param>
+        /// <param name="file">Config file name.</param>
+        /// <returns>Absolute path, or null when the checkout is not reachable.</returns>
+        private static string RealConfig(string model, string file)
+        {
+            var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            for (int depth = 0; depth < 12 && directory != null; depth++)
+            {
+                string candidate = Path.Combine(directory.FullName, "Assets", "Robots", model, file);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                directory = directory.Parent;
+            }
+
+            return null;
+        }
+
+        private BridgeBehaviour CreateBridge(out CapturingTransport transport)
+        {
+            _bridgeObject = new GameObject(BridgeBehaviour.BridgeObjectName);
+            var bridge = _bridgeObject.AddComponent<BridgeBehaviour>();
+            transport = new CapturingTransport();
+            bridge.SetTransport(transport);
+            return bridge;
+        }
+
+        private static JointDescriptor Joint(int index, double minRad, double maxRad, double? ratedTorque) =>
+            new JointDescriptor(
+                index,
+                "J" + (index + 1),
+                Double3.UnitZ,
+                Double3.Zero,
+                QuaternionD.Identity,
+                minRad,
+                maxRad,
+                2d,
+                4d,
+                40d,
+                (maxRad - minRad) > 2d * Math.PI,
+                ratedTorque);
+
+        private static int CountOccurrences(string text, string token)
+        {
+            int count = 0;
+            int cursor = 0;
+            while ((cursor = text.IndexOf(token, cursor, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                cursor += token.Length;
+            }
+
+            return count;
+        }
+
+        /// <summary>Discards loader diagnostics; the assertions cover the loaded model instead.</summary>
+        private sealed class NullLog : ILogSink
+        {
+            public void Log(LogSeverity severity, string code, string message)
+            {
+            }
+        }
+
+        private sealed class CapturingTransport : IBridgeTransport
+        {
+            public readonly List<string> Sent = new List<string>();
+
+            public bool IsAttached => true;
+
+            public void Send(string json) => Sent.Add(json);
+        }
+
+        /// <summary>Minimal <see cref="IRobotModel"/> whose joints are supplied per test.</summary>
+        private sealed class StubModel : IRobotModel
+        {
+            private readonly JointDescriptor[] _joints;
+            private readonly LinkInertia[] _links = new LinkInertia[7];
+
+            public StubModel(params JointDescriptor[] joints)
+            {
+                _joints = joints ?? new JointDescriptor[0];
+                for (int index = 0; index < _links.Length; index++)
+                {
+                    _links[index] = new LinkInertia(index, "link" + index, 1d, Double3.Zero, Matrix3.Identity);
+                }
+            }
+
+            public string ModelId => "STUB";
+
+            public string DisplayName => "Stub model";
+
+            public IReadOnlyList<JointDescriptor> Joints => _joints;
+
+            public IReadOnlyList<LinkInertia> Links => _links;
+
+            public double RatedPayload => 5d;
+
+            public double? TotalMass => 54d;
+
+            public double BaseMass => 0d;
+
+            public Pose Flange => Pose.Identity;
+
+            public IToolFrame Tool => new ToolFrame("Flange", Pose.Identity, 0d, Double3.Zero);
+
+            public KinematicsProfile KinematicsProfile => default;
+
+            public Result<bool> Validate() => Result<bool>.Ok(true);
+        }
+    }
+}
