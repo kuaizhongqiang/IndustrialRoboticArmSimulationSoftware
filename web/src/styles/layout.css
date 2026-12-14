@@ -1,0 +1,428 @@
+/* =============================================================================
+ * 布局层（由 web/mockups/components.css §0/§2/§3 移植并按产品布局收敛）
+ * -----------------------------------------------------------------------------
+ * 依赖：tokens.css（必须先加载）。
+ * 只引用 var(--*)，不写颜色 / 尺寸 / 字号字面量。
+ * 唯一例外：媒体查询条件里的 px（CSS 规范不允许 var() 出现在 @media 条件中），
+ *   断点值取自 docs/03-模块设计/M10-Web界面与可视化.md §11.1。
+ * 舞台恒暗（AR-15：引擎只渲染三维画面，Web 只做浮层）；浮层两态过渡 280ms。
+ * ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+  line-height: var(--lh-normal);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* 键盘可达：焦点环不可被抹掉（M10 §11.3）。禁止出现无替代的 outline:none。 */
+:focus-visible {
+  outline: var(--border-w) solid var(--brand);
+  outline-offset: var(--sp-1);
+}
+
+/* ---------- 0. 布局辅助 ---------- */
+.u-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.u-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.u-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.u-grow {
+  flex: 1;
+  min-width: 0;
+}
+.u-muted {
+  color: var(--fg-3);
+}
+.u-hr {
+  height: var(--border-w);
+  background: var(--line);
+  border: 0;
+}
+.u-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.u-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+
+/* ---------- 1. 三维舞台（铺满视口；恒暗；不参与 Web 换肤） ---------- */
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: var(--z-stage);
+  overflow: hidden;
+  color: var(--stage-fg);
+  background: var(--stage-bg);
+}
+
+/* WebGL 画布宿主：引擎只渲染三维画面，Web 不得覆盖业务内容 */
+.stage__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* 画布未就绪时的静态底（不画假三维，只给虚空舞台基线） */
+.stage__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-grid);
+  background:
+    radial-gradient(ellipse at 50% 40%, var(--stage-glow), transparent 62%),
+    linear-gradient(160deg, var(--navy-900), var(--stage-bg));
+  pointer-events: none;
+}
+
+/* 舞台 HUD 角标（属三维叠层，不随 Web 换肤） */
+.stage-hud {
+  position: absolute;
+  left: var(--inset-md);
+  bottom: calc(var(--inset-md) + var(--float-h-control) + var(--sp-3));
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-xs);
+  background: var(--stage-hud-bg);
+  color: var(--stage-fg);
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-tight);
+  font-variant-numeric: var(--num-tabular);
+  pointer-events: none;
+  z-index: var(--z-hud);
+}
+
+/* ---------- 2. 浮层容器（穿透底，只有子控件接收事件） ---------- */
+.overlay-root {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-overlay);
+  pointer-events: none;
+}
+.overlay-root > * {
+  pointer-events: auto;
+}
+
+/* ---------- 3. 浮层 .float：两态 + 280ms 过渡（核心契约） ---------- */
+.float {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border: var(--glass-rim);
+  border-top-color: var(--glass-rim-hi);
+  border-left-color: var(--glass-rim-hi);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow);
+  z-index: var(--z-panel);
+  transition:
+    width var(--dur-float) var(--ease-float),
+    height var(--dur-float) var(--ease-float),
+    opacity var(--dur-float) var(--ease-float),
+    transform var(--dur-float) var(--ease-float);
+}
+.float.is-expanded {
+  background: var(--glass-fill);
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.float__hd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  min-height: var(--control-h-md);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--border-w) solid var(--line);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+}
+.float__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.float__badge {
+  flex: none;
+  font-family: var(--font-num);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-tight);
+  color: var(--fg-3);
+}
+.float__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-xs);
+  height: var(--control-h-xs);
+  padding: 0;
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-raised);
+  color: var(--fg-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+}
+.float__toggle::before {
+  content: "\2212"; /* − 收起 */
+}
+.float.is-collapsed .float__toggle::before {
+  content: "+"; /* + 展开 */
+}
+.float__toggle:hover {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+
+.float__bd {
+  flex: 1;
+  min-height: 0;
+  padding: var(--sp-3);
+  overflow: auto;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--dur-float) var(--ease-float),
+    transform var(--dur-float) var(--ease-float);
+}
+.float__ft {
+  flex: none;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: var(--border-w) solid var(--line);
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--dur-float) var(--ease-float),
+    transform var(--dur-float) var(--ease-float);
+}
+
+/* 收起态：锚点不变，缩为胶囊（仅标题 + 状态点 + 展开钮），内容淡出上移 */
+.float.is-collapsed {
+  width: var(--float-collapsed-w);
+  height: var(--float-collapsed-h);
+  background: var(--glass-fill-solid);
+}
+.float.is-collapsed .float__hd {
+  border-bottom-color: transparent;
+}
+.float.is-collapsed .float__bd,
+.float.is-collapsed .float__ft {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
+
+/* 定位修饰符：四周分布，中央留空给三维；收起锚点一律不变 */
+.float--top {
+  left: 0;
+  right: 0;
+  top: 0;
+  width: auto;
+  height: var(--topbar-h);
+  border-radius: 0;
+  z-index: var(--z-control);
+}
+.float--top.is-collapsed {
+  left: 0;
+  right: auto;
+  width: var(--float-collapsed-w);
+  height: var(--float-collapsed-h);
+  border-radius: var(--radius-lg);
+}
+.float--tl {
+  left: var(--inset-md);
+  top: calc(var(--topbar-h) + var(--sp-4));
+  width: var(--panel-w-sm);
+  height: var(--float-h-lg);
+}
+.float--tr {
+  right: var(--inset-md);
+  top: calc(var(--topbar-h) + var(--sp-4));
+  width: var(--panel-w-md);
+  height: var(--float-h-md);
+}
+.float--tr2 {
+  right: var(--inset-md);
+  top: calc(var(--topbar-h) + var(--sp-4) + var(--float-h-md) + var(--sp-4));
+  width: var(--panel-w-md);
+  height: var(--float-h-sm);
+}
+.float--bottom {
+  left: var(--inset-md);
+  right: var(--inset-md);
+  bottom: var(--inset-md);
+  width: auto;
+  height: var(--float-h-control);
+  z-index: var(--z-control);
+}
+.float--bottom.is-collapsed {
+  right: auto;
+  width: var(--float-collapsed-w);
+  height: var(--float-collapsed-h);
+}
+.float--drawer {
+  right: 0;
+  top: var(--topbar-h);
+  bottom: 0;
+  width: var(--drawer-w);
+  height: calc(100% - var(--topbar-h));
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  z-index: var(--z-drawer);
+}
+.float--drawer.is-collapsed {
+  bottom: auto;
+  width: var(--float-collapsed-w);
+  height: var(--float-collapsed-h);
+}
+.float--wide {
+  left: 50%;
+  top: calc(var(--topbar-h) + var(--sp-8));
+  height: var(--float-h-lg);
+  width: calc(var(--panel-w-md) * 3);
+  margin-inline-start: calc(var(--panel-w-md) * -1.5);
+}
+.float--wide.is-collapsed {
+  margin-inline-start: 0;
+}
+.float--standalone {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  min-height: var(--float-h-sm);
+}
+.float--standalone.is-collapsed {
+  width: var(--float-collapsed-w);
+  height: var(--float-collapsed-h);
+}
+
+/* ---------- 4. 未就绪 / 断桥：整面板置灰（保留最后快照，标注停更） ---------- */
+.float.is-greyed .float__bd,
+.float.is-greyed .float__ft {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* ---------- 5. 启动三态视图（加载 / 就绪 / fatal） ---------- */
+.boot-view {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: calc(var(--topbar-h) + var(--sp-8)) var(--sp-5) var(--sp-5);
+  background: var(--stage-hud-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+.boot-view__card {
+  width: calc(var(--panel-w-md) * 1.4);
+  max-width: 100%;
+}
+
+/* ---------- 6. 断点（M10 §11.1；条件里的 px 无法用 var()，见文件头例外说明） ---------- */
+/* ≥1440：(tokens.css 默认) 320 栏 + 360 栏 + 底栏 */
+@media (max-width: 1439px) {
+  :root {
+    --panel-w-md: 320px;
+    --drawer-w: 360px;
+  }
+}
+/* 1024–1279：右栏与左栏变窄，示教抽屉强制浮层化（不占满右侧） */
+@media (max-width: 1279px) {
+  :root {
+    --panel-w-sm: 288px;
+    --panel-w-md: 288px;
+    --float-h-md: 300px;
+    --float-h-control: 188px;
+  }
+}
+/* <1024：仍可用，靠提示条告知建议分辨率（不阻断功能） */
+@media (max-width: 1023px) {
+  :root {
+    --panel-w-sm: 260px;
+    --panel-w-md: 260px;
+  }
+  .viewport-hint {
+    display: flex;
+  }
+}
+
+.viewport-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--inset-md) + var(--float-h-control) + var(--sp-2));
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border: var(--border-w) solid var(--warn);
+  border-radius: var(--radius-xs);
+  background: var(--warn-weak);
+  color: var(--warn);
+  font-size: var(--fs-11);
+  z-index: var(--z-toast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float,
+  .float__bd,
+  .float__ft {
+    transition: none;
+  }
+}

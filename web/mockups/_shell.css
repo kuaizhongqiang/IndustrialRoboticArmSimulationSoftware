@@ -1,0 +1,256 @@
+/* =============================================================================
+ * REVIEW-ONLY - M9 Mockup v2 Review Shell
+ * -----------------------------------------------------------------------------
+ * 本文件只服务静态评审样张：8 幕导航 / 单幕大图 / 评审抽屉 / 标注层 / 截图模式。
+ * 产品构建（web/src）禁止 import 或引用本文件中的任何 class。
+ * 视觉字面量仍只允许来自 tokens.css；本文件只引用 var(--*)。
+ * 标注层默认隐藏，仅 ?annot=1 时显示，且显式标注「不参与实现」。
+ * 不再把 8 幕平铺堆叠在同一屏：默认单幕大图 + 清晰导航 + 幕间分隔。
+ * ========================================================================== */
+
+/* ---------- 评审页根：顶栏 + 主体 ---------- */
+.rv-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--bg-sunken);
+  color: var(--fg);
+  font: var(--fw-regular) var(--fs-14) / var(--lh-normal) var(--font-ui);
+}
+
+/* ---------- 顶部栏 / 顶部幕导航（列出 8 幕） ---------- */
+.rv-bar {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: var(--topbar-h);
+  padding-inline: var(--sp-4);
+  background: var(--bg-raised);
+  border-bottom: var(--border-w) solid var(--line);
+  z-index: var(--z-review);
+}
+.rv-bar__title { font-size: var(--fs-16); font-weight: var(--fw-semibold); color: var(--fg); }
+.rv-bar__meta { font-size: var(--fs-11); color: var(--fg-3); }
+.rv-bar__spacer { flex: 1; }
+.rv-nav { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.rv-nav-item {
+  appearance: none;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-3);
+  font: var(--fw-medium) var(--fs-12) / var(--lh-tight) var(--font-ui);
+  text-decoration: none;
+  cursor: pointer;
+}
+.rv-nav-item:hover { color: var(--fg-2); background: var(--bg-glass); }
+.rv-nav-item--active { color: var(--brand); background: var(--brand-weak); border-color: var(--brand); }
+
+/* ---------- 主体：左侧 8 幕导航 + 单幕主区 ---------- */
+.rv-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-5);
+  padding: var(--sp-5);
+}
+.rv-sidebar {
+  position: sticky;
+  inset-block-start: calc(var(--topbar-h) + var(--sp-5));
+  flex: 0 0 var(--panel-w-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  background: var(--bg-raised);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-md);
+}
+.rv-sidebar__head {
+  padding-block-end: var(--sp-2);
+  margin-block-end: var(--sp-2);
+  border-bottom: var(--border-w) solid var(--line);
+  color: var(--fg-3);
+  font-size: var(--fs-11);
+}
+.rv-sidebar__item {
+  display: block;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font-size: var(--fs-13);
+  text-decoration: none;
+}
+.rv-sidebar__item:hover { color: var(--fg); background: var(--bg-glass); }
+.rv-sidebar__item--active {
+  color: var(--brand);
+  background: var(--brand-weak);
+  font-weight: var(--fw-semibold);
+}
+
+.rv-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+/* ---------- 单幕：标题栏 + 大图 + 细节抽屉；幕间清晰分隔 ---------- */
+.rv-act { display: flex; flex-direction: column; gap: var(--sp-3); }
+.rv-act + .rv-act {
+  margin-block-start: var(--sp-6);
+  padding-block-start: var(--sp-6);
+  border-top: var(--border-w) solid var(--line-strong);
+}
+.rv-act__head { display: flex; align-items: baseline; gap: var(--sp-3); }
+.rv-act__title { font-size: var(--fs-20); font-weight: var(--fw-semibold); color: var(--fg); }
+.rv-act__meta {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num-tabular);
+}
+
+/* 单幕大图容器：1920x1080 等比缩放，一次只呈现一幕 */
+.rv-stage {
+  position: relative;
+  width: 100%;
+  max-width: var(--stage-w);
+  aspect-ratio: calc(var(--stage-w) / var(--stage-h));
+  margin-inline: auto;
+  overflow: hidden;
+  background: var(--stage-bg);
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+}
+
+/* ---------- 评审抽屉：<details> 折叠承载职责/锚点/状态矩阵/口径 ---------- */
+.rv-drawer {
+  border: var(--border-w) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+.rv-drawer > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h-md);
+  padding-inline: var(--sp-4);
+  color: var(--fg-2);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  list-style: none;
+}
+.rv-drawer > summary::-webkit-details-marker { display: none; }
+.rv-drawer > summary:hover { color: var(--fg); background: var(--bg-glass); }
+.rv-drawer[open] > summary { border-bottom: var(--border-w) solid var(--line); }
+.rv-drawer__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+/* ---------- 评审说明块 / 状态矩阵 / REVIEW-ONLY 标记 ---------- */
+.rv-note {
+  padding: var(--sp-3);
+  background: var(--warn-weak);
+  color: var(--fg-2);
+  border-inline-start: var(--sp-1) solid var(--warn);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-12);
+}
+.rv-matrix { width: 100%; border-collapse: collapse; font-size: var(--fs-12); }
+.rv-matrix th,
+.rv-matrix td {
+  padding: var(--sp-2);
+  text-align: start;
+  border-bottom: var(--border-w) solid var(--line);
+}
+.rv-matrix th { color: var(--fg-3); font-weight: var(--fw-medium); font-size: var(--fs-11); }
+.rv-matrix td { color: var(--fg-2); }
+.rv-only {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-xs);
+  padding-inline: var(--sp-2);
+  background: var(--fatal-weak);
+  color: var(--fatal);
+  border: var(--border-w) solid var(--fatal);
+  border-radius: var(--radius-xs);
+  font: var(--fw-semibold) var(--fs-11) / var(--lh-tight) var(--font-ui);
+}
+
+/* ---------- 标注层：默认隐藏，?annot=1 才显示；不参与实现 ---------- */
+.rv-annot,
+.annot-layer,
+.annot-layer--inset { display: none; }
+[data-annot="1"] .rv-annot,
+[data-annot="1"] .annot-layer,
+.rv-annot--on,
+.annot-layer--on { display: block; }
+
+.rv-annot {
+  position: absolute;
+  inset: 0;
+  border: var(--border-w) dashed var(--brand);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  z-index: var(--z-review);
+}
+.rv-annot__label {
+  position: absolute;
+  inset-block-start: var(--sp-1);
+  inset-inline-start: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--brand-weak);
+  color: var(--brand);
+  border-radius: var(--radius-xs);
+  font: var(--fw-semibold) var(--fs-11) / var(--lh-tight) var(--font-num);
+  font-variant-numeric: var(--num-tabular);
+}
+.annot {
+  position: absolute;
+  border: var(--border-w) dashed var(--warn);
+  color: var(--warn);
+  font-size: var(--fs-11);
+}
+.annot span {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 0;
+  white-space: nowrap;
+}
+.annot-layer__stamp {
+  position: absolute;
+  inset-block-start: var(--sp-5);
+  inset-inline-end: var(--sp-4);
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--fatal-weak);
+  color: var(--fatal);
+  border-radius: var(--radius-xs);
+  font: var(--fw-semibold) var(--fs-11) / var(--lh-tight) var(--font-num);
+}
+
+/* ---------- 截图模式：单幕固定 1920x1080 ---------- */
+.rv-shot { display: flex; flex-direction: column; gap: var(--sp-2); }
+.rv-shot__frame {
+  position: relative;
+  width: var(--stage-w);
+  height: var(--stage-h);
+  overflow: hidden;
+  background: var(--stage-bg);
+  border: var(--border-w) solid var(--line);
+}
+.rv-shot__meta {
+  font-size: var(--fs-11);
+  color: var(--fg-3);
+  font-family: var(--font-num);
+  font-variant-numeric: var(--num-tabular);
+}

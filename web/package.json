@@ -1,0 +1,20 @@
+{
+  "name": "robo-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "工业机械臂仿真软件 Web 前端（L1 表现层）：零运行时依赖，渲染宿主为 Unity WebGL",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config tests/vitest.config.ts",
+    "test:watch": "vitest --config tests/vitest.config.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.20",
+    "vitest": "^2.1.9"
+  }
+}

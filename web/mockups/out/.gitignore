@@ -1,0 +1,3 @@
+# Generated screenshot artifacts from tools/render-shots.mjs (local review only).
+# AGENTS.md §5.3: do not commit generated output directories.
+*.png

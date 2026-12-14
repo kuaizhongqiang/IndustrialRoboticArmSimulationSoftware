@@ -1,0 +1,918 @@
+<!doctype html>
+<!--
+  M9 Web UI 样张 v2（REVIEW-ONLY，非产品 UI）
+  契约：docs/plans/2026-12-14-m9-mockup-revision.md
+  预览：直接双击本文件（相对路径 ./tokens.css ./components.css）。
+  路由：?shot=<幕id>  ?only=<面板id>  ?theme=light|dark  ?annot=1
+  舞台：.stage 铺满视口（fixed inset:0），恒暗（AR-15：引擎只渲染三维画面）。
+  浮层：全部 .float 玻璃浮层，四周分布，中央留空；每个可点击胶囊收放（DOM 不重建）。
+  视觉令牌来自 tokens.css，产品组件视觉来自 components.css；本 <style> 只承载评审外壳。
+  所有读数为示例假数据（标 .fake），以 state.snapshot 为准。
+-->
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M9 Web UI 样张 v2 · 工业机械臂仿真软件</title>
+<style>
+/* =============================================================================
+ * M9 样张评审外壳（REVIEW-ONLY）—— 产品不得引入
+ * 只承载：评审页眉 / 单幕大图缩放 / 评审抽屉 / 标注层 / 定位锚点 / 舞台适配覆盖。
+ * 产品组件视觉一律以 components.css 为准；本块所有量引用 tokens.css 的 var(--*)。
+ * ========================================================================== */
+:root{ color-scheme:dark; }
+*{ box-sizing:border-box; }
+[hidden]{ display:none !important; }
+html,body{ margin:0; padding:0; }
+body.mock-page{
+  background:var(--bg); color:var(--fg); font-family:var(--font-ui);
+  font-size:var(--fs-13); line-height:var(--lh-normal); -webkit-font-smoothing:antialiased;
+}
+
+/* 舞台结构基线（视觉仍由 components.css 提供；满足 R-STAGE 结构门禁） */
+.stage{ position:fixed; inset:0; width:100vw; height:100vh; z-index:var(--z-stage); overflow:hidden; }
+
+/* clean=1：隐藏全部评审外壳，只留 .stage 与当前幕浮层 */
+html.is-clean .mock-header,
+html.is-clean .cap,
+html.is-clean .section-hd,
+html.is-clean .footer-note,
+html.is-clean .review-drawer,
+html.is-clean .annot-layer{ display:none !important; }
+html.is-clean .mock-main{ padding:0; }
+html.is-clean .shot{ border:0; border-radius:0; }
+
+/* 评审页眉 */
+.mock-header{
+  position:sticky; top:0; z-index:var(--z-review);
+  display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap;
+  padding:var(--sp-2) var(--sp-4);
+  border-bottom:var(--border-w) solid var(--line); background:var(--bg-raised);
+}
+.mock-header h1{ font-size:var(--fs-14); margin:0; font-weight:var(--fw-semibold); }
+.mock-header .sub{ color:var(--fg-3); font-size:var(--fs-11); }
+.mock-header .spacer{ flex:1; }
+.mock-nav{ display:flex; gap:var(--sp-1); flex-wrap:wrap; }
+.mock-nav a{
+  padding:var(--sp-1) var(--sp-2); border-radius:var(--radius-sm);
+  color:var(--fg-2); text-decoration:none; font-size:var(--fs-12);
+  border:var(--border-w) solid transparent;
+}
+.mock-nav a:hover{ color:var(--fg); background:var(--bg-glass); }
+.mock-nav a.is-current{ color:var(--brand); background:var(--brand-weak); border-color:var(--brand); }
+.mock-header button,.mock-header select{
+  font:inherit; font-size:var(--fs-12); cursor:pointer;
+  color:var(--fg); background:var(--bg);
+  border:var(--border-w) solid var(--line-strong); border-radius:var(--radius-sm);
+  padding:var(--sp-1) var(--sp-2);
+}
+.mock-header button.btn--active{ color:var(--brand); border-color:var(--brand); background:var(--brand-weak); }
+
+/* 单幕大图 + 清晰留白 */
+.mock-main{ padding:var(--sp-3); max-width:2000px; margin:0 auto; }
+.section{ margin-bottom:var(--sp-4); }
+.shot-wrap{ margin-bottom:var(--sp-4); }
+.shot-wrap>.cap{
+  display:flex; align-items:baseline; gap:var(--sp-2); flex-wrap:wrap;
+  margin-bottom:var(--sp-2); font-size:var(--fs-13); color:var(--fg-2);
+}
+.shot-wrap>.cap b{ color:var(--fg); font-weight:var(--fw-semibold); }
+.shot-wrap>.cap .cap-end{ margin-inline-start:auto; }
+.shot{
+  position:relative; width:100%; max-width:1920px; aspect-ratio:16/9;
+  border:var(--border-w) solid var(--line); border-radius:var(--radius-md);
+  overflow:hidden; background:var(--stage-bg);
+}
+.shot-frame{
+  position:absolute; left:0; top:0; width:var(--stage-w); height:var(--stage-h);
+  transform-origin:top left; transform:scale(1);
+}
+/* 评审适配：缩放容器内让铺满的 .stage（fixed）改为相对 1920×1080 画幅铺满 */
+.shot-frame .stage{ width:100%; height:100%; }
+.u-focus-root{ display:grid; place-items:center; padding:var(--sp-10); }
+
+/* 评审抽屉（不压画面） */
+.review-drawer{
+  margin-top:var(--sp-3); border:var(--border-w) solid var(--line);
+  border-radius:var(--radius-md); background:var(--bg-raised);
+}
+.review-drawer summary{
+  cursor:pointer; padding:var(--sp-2) var(--sp-3); font-size:var(--fs-12);
+  color:var(--fg-2); font-weight:var(--fw-medium);
+}
+.review-drawer[open] summary{ border-bottom:var(--border-w) solid var(--line); }
+.drawer-body{ padding:var(--sp-3); }
+.drawer-panel{ margin-bottom:var(--sp-5); }
+.drawer-panel h4{ margin:0 0 var(--sp-2); font-size:var(--fs-14); color:var(--brand); }
+.drawer-body p{ font-size:var(--fs-12); margin:var(--sp-1) 0; }
+.drawer-matrix{ width:100%; border-collapse:collapse; font-size:var(--fs-12); margin:var(--sp-2) 0; }
+.drawer-matrix th,.drawer-matrix td{
+  border:var(--border-w) solid var(--line); padding:var(--sp-1) var(--sp-2);
+  text-align:start; vertical-align:top;
+}
+.drawer-matrix thead th{ color:var(--brand); background:var(--brand-weak); font-weight:var(--fw-semibold); }
+.drawer-matrix td.st{ color:var(--warn); white-space:nowrap; }
+.drawer-body ul{ font-size:var(--fs-12); color:var(--fg-2); padding-inline-start:var(--sp-5); margin:var(--sp-2) 0; }
+.drawer-body li{ margin:var(--sp-1) 0; }
+
+/* 标注层（REVIEW-ONLY，默认 hidden，?annot=1 显示；不覆盖内容） */
+.annot-layer{ position:absolute; inset:0; z-index:var(--z-review); pointer-events:none; }
+.annot-layer__stamp{
+  position:absolute; right:var(--inset-md); top:calc(var(--topbar-h) + var(--sp-2));
+  font-size:var(--fs-11); color:var(--warn); border:var(--border-w) dashed var(--warn);
+  padding:var(--sp-1) var(--sp-2); border-radius:var(--radius-xs); background:var(--stage-hud-bg);
+}
+.annot{ position:absolute; border:var(--border-w) dashed var(--warn); }
+.annot span{
+  position:absolute; left:0; top:calc(var(--sp-4) * -1); white-space:nowrap;
+  font-size:var(--fs-11); color:var(--warn); background:var(--stage-hud-bg);
+  padding:0 var(--sp-1); border-radius:var(--radius-xs);
+}
+.footer-note{
+  font-size:var(--fs-11); color:var(--fg-2);
+  border-top:var(--border-w) solid var(--line); padding-top:var(--sp-3); margin-top:var(--sp-4);
+}
+</style>
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
+<link rel="stylesheet" href="./_shell.css">
+</head>
+<body class="mock-page">
+<header class="mock-header">
+  <h1>M9 · Web 界面样张 v2</h1>
+  <span class="sub">1920×1080 · 舞台铺满 · 浮层两态 · REVIEW-ONLY</span>
+  <nav class="mock-nav" aria-label="幕导航">
+    <a href="?shot=boot" data-shot="boot">启动</a>
+    <a href="?shot=main-ready" data-shot="main-ready">就绪</a>
+    <a href="?shot=main-running" data-shot="main-running">运行</a>
+    <a href="?shot=teach-drawer" data-shot="teach-drawer">示教</a>
+    <a href="?shot=alert" data-shot="alert">告警</a>
+    <a href="?shot=scenario" data-shot="scenario">工况</a>
+    <a href="?shot=modal" data-shot="modal">弹窗</a>
+    <a href="?shot=camera" data-shot="camera">相机</a>
+  </nav>
+  <span class="spacer"></span>
+  <select id="onlySel" aria-label="面板特写">
+    <option value="">面板特写…</option>
+    <option value="topbar">顶栏</option>
+    <option value="joint-table">关节表</option>
+    <option value="tcp-pose">TCP 位姿</option>
+    <option value="telemetry-chart">遥测时序</option>
+    <option value="control-bar">控制栏</option>
+    <option value="teach-drawer">示教抽屉</option>
+    <option value="alert-center">告警中心</option>
+    <option value="scenario-cards">工况卡片</option>
+    <option value="camera-panel">相机面板</option>
+    <option value="modal">二次确认</option>
+  </select>
+  <button id="annotBtn" type="button">标注 ?annot=1</button>
+  <button id="themeBtn" type="button">切换主题</button>
+</header>
+<main class="mock-main" id="app"></main>
+
+<script>
+"use strict";
+
+/* ============================================================
+   0. 假数据（显著标注；单位遵循 AR-11：内部 rad，导出 deg）
+   ============================================================ */
+var JOINTS = [
+  { id:"J1", deg:32.42,  vel:12.38,  torque:18.32, limit:78.0,  hi:false },
+  { id:"J2", deg:-18.71, vel:-8.24,  torque:42.61, limit:100.0, hi:true  },
+  { id:"J3", deg:45.26,  vel:15.62,  torque:26.84, limit:70.0,  hi:false },
+  { id:"J4", deg:0.00,   vel:0.00,   torque:3.21,  limit:180.0, hi:false },
+  { id:"J5", deg:62.14,  vel:22.09,  torque:9.73,  limit:120.0, hi:false },
+  { id:"J6", deg:-12.83, vel:-5.31,  torque:2.14,  limit:350.0, hi:false }
+];
+var TCP = { x:512.34, y:-128.62, z:486.21, rx:180.00, ry:0.02, rz:90.00, name:"TCP_Flange" };
+var FRAME = 128493;
+var SIM_TIME = (FRAME / 240).toFixed(4); // Δt = 1/240 s（AR-01）
+var SENTINEL = "示例假数据 · 以 state.snapshot 为准";
+
+var STATES = [
+  { key:"loading",  label:"加载" }, { key:"ready", label:"就绪" },
+  { key:"empty",    label:"空"   }, { key:"error", label:"错误" },
+  { key:"offline",  label:"离线" }, { key:"timeout", label:"超时" },
+  { key:"degraded", label:"降级" }, { key:"locked", label:"锁定" }
+];
+
+function f(v, d){ return Number(v).toFixed(d); }
+function fake(){ return '<span class="fake">' + SENTINEL + '</span>'; }
+
+/* ============================================================
+   1. 舞台（铺满视口；恒暗）与机械臂剪影占位
+   ============================================================ */
+function silhouetteSVG(){
+  return '<div class="stage-silhouette" aria-hidden="true">'+
+    '<svg viewBox="0 0 460 460" fill="none" stroke="var(--stage-silhouette)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">'+
+      '<ellipse cx="230" cy="410" rx="126" ry="22" stroke="var(--stage-grid-major)"/>'+
+      '<rect x="168" y="360" width="124" height="46" rx="10"/>'+
+      '<path d="M230 360 L230 300"/><circle cx="230" cy="300" r="17"/>'+
+      '<path d="M230 300 L150 224"/><circle cx="150" cy="224" r="15"/>'+
+      '<path d="M150 224 L212 142"/><circle cx="212" cy="142" r="13"/>'+
+      '<path d="M212 142 L300 112"/><circle cx="300" cy="112" r="11"/>'+
+      '<path d="M300 112 L338 156 L304 178"/>'+
+    '</svg>'+
+  '</div>';
+}
+function stageHTML(){
+  return '<div class="stage">'+
+    '<div class="stage__grid-wall"></div>'+
+    '<div class="stage__grid-plane"></div>'+
+    '<div class="stage__glow"></div>'+
+    silhouetteSVG()+
+    '<div class="stage-hud">Z-UP · RH · Δt 1/240 s · FRAME <span>' + FRAME + '</span></div>'+
+  '</div>';
+}
+function annotLayer(){
+  return '<div class="annot-layer" hidden>'+
+    '<div class="annot-layer__stamp">REVIEW-ONLY · 标注层 · ?annot=1 显示</div>'+
+    '<div class="annot" style="left:calc(var(--panel-w-sm) + var(--inset-md) * 2);top:calc(var(--topbar-h) + var(--sp-4));width:calc(100% - var(--panel-w-sm) * 2 - var(--inset-md) * 4);height:calc(100% - var(--topbar-h) - var(--float-h-xs) - var(--sp-8))"><span>中央 3D 交互留空区（约 60%）</span></div>'+
+    '<div class="annot" style="left:var(--inset-md);top:calc(var(--topbar-h) + var(--sp-4));width:var(--panel-w-sm);height:var(--float-h-lg)"><span>左栏浮层锚点</span></div>'+
+    '<div class="annot" style="right:var(--inset-md);top:calc(var(--topbar-h) + var(--sp-4));width:var(--panel-w-md);height:var(--float-h-md)"><span>右栏浮层锚点</span></div>'+
+  '</div>';
+}
+
+/* ============================================================
+   2. 组件渲染：PR.* 返回浮层规格 {title,status,badge,body,foot}
+      视觉类名来自 components.css；本文件只组织内容与定位。
+   ============================================================ */
+var PR = {};
+
+PR.topbar = function(opts){
+  opts = opts || {};
+  var running = !!opts.running;
+  var dot = running ? 'status-dot--brand' : 'status-dot--ok';
+  return {
+    title:'IRB 仿真 · 工艺验证台', status:dot, badge:'IRB2600',
+    body:'<div class="u-row">'+
+      '<span class="topbar__status"><i class="status-dot ' + dot + '"></i>' + (running?'运行中':'就绪') + '</span>'+
+      '<span class="badge badge--info">protocol v1</span>'+
+      '<span class="topbar__meta num">帧 ' + FRAME + ' · t ' + SIM_TIME + ' s · ×' + (opts.scale||'1.0') + '</span>'+
+    '</div>'
+  };
+};
+
+PR.jointTable = function(opts){
+  var rows = JOINTS.map(function(j){
+    var pct = Math.min(100, Math.round(Math.abs(j.deg) / j.limit * 100));
+    var barCls = pct > 85 ? 'bar warn' : 'bar';
+    return '<tr>'+
+      '<td class="axis">' + j.id + '</td>'+
+      '<td class="num">' + f(j.deg,2) + '</td>'+
+      '<td class="num">' + f(j.vel,2) + '</td>'+
+      '<td class="num ' + (j.hi?'torque-hi':'') + '">' + f(j.torque,2) + '</td>'+
+      '<td style="width:56px"><i class="' + barCls + '"><i style="width:' + pct + '%"></i></i></td>'+
+    '</tr>';
+  }).join("");
+  return {
+    title:'关节状态 J1–J6', status:'status-dot--ok', badge:'10 Hz',
+    body:'<table class="table joint-table">'+
+      '<thead><tr><th>轴</th><th>角度 deg</th><th>速度 deg·s⁻¹</th><th>力矩 N·m</th><th>限位</th></tr></thead>'+
+      '<tbody>' + rows + '</tbody>'+
+    '</table>',
+    foot:fake()
+  };
+};
+
+PR.tcpPose = function(){
+  function kv(k,v,u){ return '<div class="kv"><span class="kv__k">' + k + '</span><span class="kv__v num">' + v + ' <small>' + u + '</small></span></div>'; }
+  return {
+    title:'末端位姿 TCP', status:'status-dot--ok', badge:TCP.name,
+    body:'<div class="u-stack">'+
+      '<div class="kv-group-hd">位置 mm</div>'+
+      kv('x',f(TCP.x,2),'mm') + kv('y',f(TCP.y,2),'mm') + kv('z',f(TCP.z,2),'mm')+
+      '<div class="kv-group-hd">姿态 deg（RPY Z-Y-X）</div>'+
+      kv('rx',f(TCP.rx,2),'deg') + kv('ry',f(TCP.ry,2),'deg') + kv('rz',f(TCP.rz,2),'deg')+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.telemetry = function(){
+  var l1 = 'M10 20 60 40 90 35 130 70 170 50 210 95 250 45 290 80 330 30 370 65 410 55 450 100 490 40 530 75 570 25 610 60 650 48 690 88 730 42';
+  var l2 = 'M10 90 60 80 90 92 130 70 170 85 210 60 250 88 290 72 330 95 370 78 410 84 450 62 490 90 530 70 570 96 610 80 650 86 690 66 730 90';
+  return {
+    title:'遥测时序（滚动 10 s）', status:'status-dot--brand', badge:'Canvas 2D',
+    body:'<div class="chart-ph">'+
+      '<span class="lg">力矩 N·m / 角速度 deg·s⁻¹ · 占位折线（非实现）</span>'+
+      '<svg viewBox="0 0 740 170" preserveAspectRatio="none" aria-hidden="true">'+
+        '<polyline points="' + l1 + '" fill="none" stroke="var(--brand)" stroke-width="1.5"/>'+
+        '<polyline points="' + l2 + '" fill="none" stroke="var(--warn)" stroke-width="1.5"/>'+
+      '</svg>'+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.controlBar = function(opts){
+  opts = opts || {};
+  var running = !!opts.running;
+  var scale = opts.scale || '1.0';
+  var resumeDis = running ? ' disabled' : '';
+  var pauseDis = running ? '' : ' disabled';
+  return {
+    title:'仿真控制', status:running ? 'status-dot--brand' : 'status-dot--ok', badge:'sim.*',
+    body:'<div class="u-stack">'+
+      '<div class="control-bar__group">'+
+        '<button class="btn btn--primary" type="button" data-cmd="sim.resume"' + resumeDis + '>继续</button>'+
+        '<button class="btn btn--active" type="button" data-cmd="sim.pause"' + pauseDis + '>暂停</button>'+
+        '<button class="btn" type="button" data-cmd="sim.step">单步</button>'+
+        '<button class="btn btn--danger" type="button" data-cmd="sim.reset">复位</button>'+
+        '<span class="control-bar__sep"></span>'+
+        '<span class="time-scale"><span>时间缩放</span>'+
+          '<input type="range" min="0.1" max="1" step="0.1" value="' + scale + '" disabled>'+
+          '<span class="num">×' + scale + '</span></span>'+
+      '</div>'+
+      '<div class="control-bar__strip">'+
+        '<span>工况：搬运</span>'+
+        '<span class="num">桥 sent 1824 · drop 0 · mal 0</span>'+
+        '<button class="btn btn--xs" type="button" data-cmd="telemetry.export">导出 CSV</button>'+
+      '</div>'+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.teachDrawer = function(){
+  var axes = ['J1','J2','J3','J4','J5','J6'];
+  var jog = axes.map(function(a){
+    return '<div class="jog-axis">'+
+      '<button class="btn btn--xs" type="button" data-cmd="jog.start" data-axis="' + a + '" data-dir="-1">−</button>'+
+      '<b class="jog__label">' + a + '</b>'+
+      '<button class="btn btn--xs" type="button" data-cmd="jog.start" data-axis="' + a + '" data-dir="1">+</button>'+
+    '</div>';
+  }).join("");
+  var wps = [
+    '<div class="waypoint"><b class="num">P01</b><span>Home</span><span class="badge">已记录</span></div>',
+    '<div class="waypoint"><b class="num">P02</b><span>取料位</span><span class="badge">已记录</span></div>',
+    '<div class="waypoint"><b class="num">P03</b><span>放料位</span><span class="badge">已记录</span></div>'
+  ].join("");
+  return {
+    title:'示教 / 点动', status:'status-dot--warn', badge:'抽屉',
+    body:'<div class="u-stack">'+
+      '<p class="u-muted">关节点动（按住即动）</p>'+
+      '<div class="jog-grid">' + jog + '</div>'+
+      '<div class="speed-tiers">'+
+        '<button class="btn btn--xs" type="button">1%</button><button class="btn btn--xs" type="button">10%</button>'+
+        '<button class="btn btn--xs btn--active" type="button">50%</button><button class="btn btn--xs" type="button">100%</button>'+
+      '</div>'+
+      '<div class="hold-note">松开即停：pointerup + pointercancel + blur 三重兜底（安全项）</div>'+
+      '<div class="u-hr"></div>'+
+      '<p class="u-muted">点位列表</p>'+ wps +
+      '<button class="btn btn--primary" type="button" data-cmd="waypoint.record">记录当前位形</button>'+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.alertCenter = function(){
+  function item(sev, code, obj, msg, count){
+    var b = sev==='fatal'?'badge--fatal':sev==='error'?'badge--error':sev==='warn'?'badge--warn':'badge--info';
+    var label = {info:'info',warn:'warning',error:'error',fatal:'fatal'}[sev];
+    return '<div class="alert-item">'+
+      '<span class="badge ' + b + '">' + label + '</span>'+
+      '<div><div>' + msg + '</div><div class="alert-item__meta num">code=' + code + ' · objectId=' + obj + ' · 2s 去重</div></div>'+
+      '<span class="alert-item__count num">×' + count + '</span>'+
+    '</div>';
+  }
+  return {
+    title:'告警中心', status:'status-dot--error', badge:'4',
+    body:'<div class="alert-list">'+
+      item('fatal','ERR_BRIDGE_LOST','bridge','引擎桥断开',1)+
+      item('error','ERR_COLLISION','link_3','碰撞中止',2)+
+      item('warn','WARN_NEAR_SINGULAR','J5','接近奇异位形',3)+
+      item('info','INFO_SCENARIO_LOADED','scenario','工况已载入',1)+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.scenarioCards = function(){
+  var cards = [
+    {n:'搬运',r:'IRB2600',t:'8.4 s',load:false},
+    {n:'焊接',r:'IRB2600',t:'12.1 s',load:true},
+    {n:'码垛',r:'IRB1200',t:'6.7 s',load:false}
+  ];
+  return {
+    title:'工况入口', status:'status-dot--ok', badge:'scenario.load → loaded',
+    body:'<div class="scenario-grid">'+
+      cards.map(function(c){
+        return '<div class="scenario-card' + (c.load?' scenario-card--active':'') + '">'+
+          '<div class="scenario-card__thumb">场景缩略图占位</div>'+
+          '<h4>' + c.n + '</h4>'+
+          '<p>机型 ' + c.r + ' · 预计节拍 ' + c.t + '</p>'+
+          (c.load
+            ? '<div class="progress"><i style="width:62%"></i></div><p>载入中 62% · 禁止重复点击</p>'
+            : '<button class="btn btn--xs" type="button" data-cmd="scenario.load">载入</button><span class="badge badge--info">已载入</span>')+
+        '</div>';
+      }).join("")+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.cameraPanel = function(){
+  function row(k,v){ return '<div class="kv"><span class="kv__k">' + k + '</span><span class="kv__v num">' + v + '</span></div>'; }
+  return {
+    title:'相机参数', status:'status-dot--info', badge:'camera.set',
+    body:'<div class="u-stack">'+
+      row('yaw','-34.0°') + row('pitch','22.5°') + row('distance','3.20 m')+
+      row('target x','0.10 m') + row('target y','0.00 m') + row('target z','0.85 m')+
+      '<p class="u-muted">左键旋转 · 中键平移 · 滚轮缩放（画布内 preventDefault）</p>'+
+    '</div>',
+    foot:fake()
+  };
+};
+
+PR.modal = function(){
+  return '<div class="modal__backdrop">'+
+    '<div class="modal__dialog">'+
+      '<div class="modal__head"><span>确认复位仿真？</span><span class="badge badge--warn">阻塞式</span></div>'+
+      '<div class="modal__body">复位将丢弃当前示教程序进度与点位状态，此操作不可撤销。<br>命令：<span class="num">sim.reset</span> · 需等待 <span class="num">command.result</span> 回执。'+
+        '<p class="u-muted">锁输入 · 一屏一个 · Esc 出口 · 未处理不可操作 3D</p></div>'+
+      '<div class="modal__foot">'+
+        '<button class="btn" type="button">取消 (Esc)</button>'+
+        '<button class="btn btn--danger" type="button">确认复位</button>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+};
+
+/* ============================================================
+   3. 浮层包装：默认展开；状态切换只切 class，不重建 DOM
+   ============================================================ */
+function floatHTML(spec, pos, id){
+  return '<section class="float ' + pos + ' is-expanded" data-float="' + id + '">'+
+    '<div class="float__hd">'+
+      '<span class="float__title">' + spec.title + '</span>'+
+      (spec.badge ? '<span class="float__badge">' + spec.badge + '</span>' : '')+
+      '<i class="status-dot ' + (spec.status||'') + '"></i>'+
+      '<button class="float__toggle" type="button" data-float-toggle aria-label="收起或展开浮层" aria-expanded="true"></button>'+
+    '</div>'+
+    '<div class="float__bd">' + (spec.body||'') + '</div>'+
+    (spec.foot ? '<div class="float__ft">' + spec.foot + '</div>' : '')+
+  '</section>';
+}
+
+/* 收起态胶囊演示：静态 is-collapsed 字面量，主界面可现场点击展开 */
+function collapsedTelemetryHTML(){
+  return '<section class="float float--tr2 is-collapsed" data-float="telemetry-chart">'+
+    '<div class="float__hd"><span class="float__title">遥测时序（收起态）</span>'+
+      '<span class="float__badge">Canvas 2D</span><i class="status-dot status-dot--brand"></i>'+
+      '<button class="float__toggle" type="button" data-float-toggle aria-label="展开浮层" aria-expanded="false"></button></div>'+
+    '<div class="float__bd"><div class="chart-ph"><span class="lg">力矩 N·m / 角速度 deg·s⁻¹</span></div></div>'+
+    '<div class="float__ft">' + fake() + '</div>'+
+  '</section>';
+}
+
+function mainApp(opts){
+  opts = opts || {};
+  var list = [
+    {spec:PR.topbar(opts),      pos:'float--top',    id:'topbar'},
+    {spec:PR.jointTable(opts),  pos:'float--tl',     id:'joint-table'},
+    {spec:PR.tcpPose(),         pos:'float--tr',     id:'tcp-pose'}
+  ];
+  if (opts.alert)       list.push({spec:PR.alertCenter(),  pos:'float--tr2', id:'alert-center'});
+  else if (opts.camera) list.push({spec:PR.cameraPanel(),  pos:'float--tr2', id:'camera-panel'});
+  else if (opts.collapseTelemetry) list.push({html:collapsedTelemetryHTML()});
+  else                  list.push({spec:PR.telemetry(),    pos:'float--tr2', id:'telemetry-chart'});
+  if (opts.scenario)    list.push({spec:PR.scenarioCards(),pos:'float--wide', id:'scenario-cards'});
+  list.push({spec:PR.controlBar(opts), pos:'float--bottom', id:'control-bar'});
+  if (opts.drawer)      list.push({spec:PR.teachDrawer(),  pos:'float--drawer', id:'teach-drawer'});
+
+  var s = stageHTML() + '<div class="overlay-root">';
+  s += list.map(function(x){ return x.html || floatHTML(x.spec, x.pos, x.id); }).join("");
+  s += '</div>';
+  if (opts.modal) s += PR.modal();
+  return s;
+}
+
+function bootScreen(){
+  var cards = [
+    {stage:'loading', title:'加载中', status:'status-dot--brand',
+     body:'<div class="u-stack"><p class="boot-msg">正在加载 WebGL 引擎与构建产物…</p>'+
+       '<div class="progress"><i style="width:64%"></i></div>'+
+       '<div class="skeleton" style="width:80%"></div><div class="skeleton" style="width:60%"></div>'+
+       '<p class="u-muted">idle → loading(进度) → ready；失败不停留在遮罩</p></div>'},
+    {stage:'ready', title:'就绪', status:'status-dot--ok',
+     body:'<div class="u-stack"><p class="boot-msg"><i class="status-dot"></i> boot.ready 已收到（就绪唯一判据）</p>'+
+       '<button class="btn btn--primary" type="button">进入仿真</button>'+
+       '<div class="kv"><span class="kv__k">protocol</span><span class="kv__v num">v1</span></div>'+
+       '<div class="kv"><span class="kv__k">buildId</span><span class="kv__v num">m9-mockup</span></div>'+
+       '<p class="u-muted">以 state.snapshot 为准</p></div>'},
+    {stage:'fatal', title:'致命错误', status:'status-dot--fatal',
+     body:'<div class="u-stack"><span class="badge badge--fatal">FATAL</span>'+
+       '<p class="boot-msg">WebGL 2.0 不可用（构建产物缺失 / 桥缺失）</p>'+
+       '<div class="skeleton" style="width:90%"></div><div class="skeleton" style="width:70%"></div>'+
+       '<button class="btn btn--danger" type="button">重新检测</button>'+
+       '<p class="u-muted">列出浏览器要求与 404 具体路径，不白屏</p></div>'}
+  ];
+  var s = stageHTML() + '<div class="overlay-root"><div class="boot-grid">';
+  s += cards.map(function(c){
+    return '<section class="float float--standalone is-expanded" data-float="boot-' + c.stage + '">'+
+      '<div class="float__hd"><span class="float__title">' + c.title + '</span>'+
+        '<span class="float__badge">boot — ' + c.stage + '</span>'+
+        '<i class="status-dot ' + c.status + '"></i>'+
+        '<button class="float__toggle" type="button" data-float-toggle aria-label="收起或展开浮层" aria-expanded="true"></button></div>'+
+      '<div class="float__bd">' + c.body + '</div>'+
+    '</section>';
+  }).join("");
+  s += '</div></div>';
+  return s;
+}
+
+/* 8 幕（id 即 ?shot= 值） */
+var SCREENS = [
+  { id:"boot",         name:"启动 boot",      desc:"加载 / 就绪 / fatal 三态并列，全部玻璃浮层可收放（FR-M10-09）", panelIds:[], render:bootScreen },
+  { id:"main-ready",   name:"主界面 · 就绪",   desc:"舞台铺满 + 四周玻璃浮层悬浮，中央留空；遥测胶囊默认收起，点击可展开", panelIds:["topbar","joint-table","tcp-pose","telemetry-chart","control-bar"], render:function(){ return mainApp({collapseTelemetry:true}); } },
+  { id:"main-running", name:"主界面 · 运行中", desc:"读数等宽实时样式 + 控制栏按钮态（暂停激活 / 继续禁用）", panelIds:["joint-table","control-bar"], render:function(){ return mainApp({running:true, scale:"0.5"}); } },
+  { id:"teach-drawer", name:"示教抽屉展开",    desc:"六轴点动 + 速度档 + 点位列表 + 松开即停提示（右侧浮层）", panelIds:["teach-drawer"], render:function(){ return mainApp({running:true, drawer:true}); } },
+  { id:"alert",        name:"告警分级",        desc:"info/warning/error/fatal + code/objectId + 2s 去重 ×N", panelIds:["alert-center"], render:function(){ return mainApp({alert:true}); } },
+  { id:"scenario",     name:"工况卡片",        desc:"搬运/焊接/码垛 + 载入中/已载入（居中浮层，下半留空给 3D）", panelIds:["scenario-cards"], render:function(){ return mainApp({scenario:true}); } },
+  { id:"modal",        name:"二次确认弹窗",    desc:"遮罩 + 锁输入 + 一屏一个 + Esc 出口（浮层仍可见于底层）", panelIds:["modal"], render:function(){ return mainApp({modal:true}); } },
+  { id:"camera",       name:"相机参数面板",    desc:"yaw/pitch/distance/target 前端算经 camera.set 下发", panelIds:["camera-panel"], render:function(){ return mainApp({camera:true}); } }
+];
+
+/* 10 面板（id 即 ?only= 值） */
+var PANELS = [
+  {
+    id:"topbar", name:"顶栏 Topbar", size:"1920×56 · 顶部通栏 · z 40",
+    duty:"显示机型、连接状态与仿真时间/帧号，承载全局态而不承载业务操作。",
+    closeup:function(){ return floatHTML(PR.topbar({}), 'float--standalone', 'topbar'); },
+    states:{
+      loading:"品牌 + “正在连接引擎” 骨架与进度占位，不显示假帧号",
+      ready:"状态点绿 + 机型徽章 + 帧号/仿真时间（等宽）",
+      empty:"未加载机型时显示“未加载机型”，不留假数据",
+      error:"状态点红 + 错误码徽章，点击展开错误详情",
+      offline:"状态点灰 + “引擎无响应” 横幅，保留最后快照并标“停更”",
+      timeout:"连接 >60 s 提示“继续等待 / 重试”，不禁用画布",
+      degraded:"退化为最小能力集：隐藏桥统计/导出，标“降级模式”",
+      locked:"只读态：禁用全部控制入口，显示“只读”"
+    },
+    points:["FR-M10-09：就绪判据来自 boot.ready，Web 不自行推断。","帧号/时间等宽（--font-num + tabular-nums）。"]
+  },
+  {
+    id:"joint-table", name:"关节表 Joint Table", size:"320 宽 · 左上 · inset 20 / top 72",
+    duty:"以 6 行展示 J1–J6 的角度/速度/力矩与限位，越限高亮。",
+    closeup:function(){ return floatHTML(PR.jointTable(), 'float--standalone', 'joint-table'); },
+    states:{
+      loading:"6 行骨架屏，禁止填 0 冒充读数",
+      ready:"角度 deg / 速度 deg·s⁻¹ / 力矩 N·m + 限位条，10 Hz（上限 30）",
+      empty:"无快照显示“等待 state.snapshot”，不留空行",
+      error:"越限行高亮 + 错误码，力矩异常标红",
+      offline:"整表置灰 + “停更” 角标，保留最后值",
+      timeout:"时间戳 >2 s 标“滞后”，不继续动画",
+      degraded:"仅显示角度列，速度/力矩列标“不可用”",
+      locked:"数值只读，禁止聚焦/编辑"
+    },
+    points:["AR-11：内部 rad，导出边界转 deg；力矩 N·m。","数值走 formatNumber，toFixed 后补零对齐避免表格抖动。"]
+  },
+  {
+    id:"tcp-pose", name:"TCP 位姿 Tcp Pose", size:"360 宽 · 右上 · inset 20 / top 72",
+    duty:"展示末端位置 x/y/z（mm）与姿态 rx/ry/rz（deg）及当前 TCP 名。",
+    closeup:function(){ return floatHTML(PR.tcpPose(), 'float--standalone', 'tcp-pose'); },
+    states:{
+      loading:"位姿骨架 + “等待快照”",
+      ready:"x/y/z mm + rx/ry/rz deg + TCP 名，等宽对齐",
+      empty:"未设置工具显示“未设置 TCP”",
+      error:"非法位姿显示“—” + code，不填 0",
+      offline:"置灰 + “停更”，保留最后位姿",
+      timeout:"标“滞后” + 最后更新时间",
+      degraded:"只显示位置，姿态标“不可用”",
+      locked:"只读，不可复制下发"
+    },
+    points:["RPY 为 Z-Y-X（AR-11），姿态单位 deg 仅在导出边界。","工具名来自机型配置 JSON，禁止硬编码（AR-10）。"]
+  },
+  {
+    id:"telemetry-chart", name:"遥测时序 Telemetry Chart", size:"360 宽 · 右二 · top 372",
+    duty:"以 Canvas 2D 滚动绘制力矩与角速度双通道（窗口 10 s）。",
+    closeup:function(){ return floatHTML(PR.telemetry(), 'float--standalone', 'telemetry-chart'); },
+    states:{
+      loading:"画布骨架 + 网格占位，不画假曲线",
+      ready:"力矩/角速度双通道滚动 10 s，绘制 ≤30 Hz",
+      empty:"无采样显示“暂无遥测数据”",
+      error:"绘制中断显示“数据异常” + code",
+      offline:"冻结最后一帧 + “停更” 水印",
+      timeout:"曲线停止更新 + “滞后” 标记",
+      degraded:"单通道（仅力矩），另一通道标“降级”",
+      locked:"暂停滚动，可查看已缓存窗口"
+    },
+    points:["AR-13：WebGL 不用线程；Canvas 2D 自绘，零图表库。","引擎上行 ≥50 ms 合并，面板再按配置降频。"]
+  },
+  {
+    id:"control-bar", name:"控制栏 Control Bar", size:"通栏 · 底部 · inset 20 · 高 120",
+    duty:"承载 sim.resume/pause/step/reset/timeScale 与导出、桥统计，命令必等回执。",
+    closeup:function(){ return floatHTML(PR.controlBar({}), 'float--standalone', 'control-bar'); },
+    states:{
+      loading:"全部按钮禁用 + “等待就绪”",
+      ready:"继续/暂停/单步/复位/timeScale 均可点",
+      empty:"未就绪一律禁用，而非“点了没反应”",
+      error:"按钮态回滚 + toast 显示 code",
+      offline:"禁用 + “引擎无响应” + 桥统计入口",
+      timeout:"按钮 loading 态，15 s 后提示超时",
+      degraded:"隐藏导出/工况，保留基本控制",
+      locked:"全部锁定 + “只读” + 解锁条件"
+    },
+    points:["禁止乐观更新：收到 command.result.ok 后才切按钮态。","复位需二次确认（见 modal 面板）；命令 15 s 超时并展示桥统计。"]
+  },
+  {
+    id:"teach-drawer", name:"示教抽屉 Teach Drawer", size:"404 宽 · 右侧浮层 · top 56 → bottom",
+    duty:"六轴点动、速度档、点位/程序列表；点动是唯一持续命令。",
+    closeup:function(){ return floatHTML(PR.teachDrawer(), 'float--standalone', 'teach-drawer'); },
+    states:{
+      loading:"抽屉骨架 + “等待示教能力”",
+      ready:"六轴点动 + 1/10/50/100% 档 + 点位/程序列表",
+      empty:"点位空态“暂无点位”，点动仍可用",
+      error:"点动失败 toast + 松开即停强制生效",
+      offline:"点动禁用 + “引擎无响应”",
+      timeout:"无回执 15 s 提示 + 自动 jog.stop",
+      degraded:"仅关节点动，笛卡儿标“不可用”",
+      locked:"回放中锁定点动 + “停止回放可编辑”"
+    },
+    points:["松开即停是安全项：pointerup + pointercancel + blur 三重兜底。","点动命令 jog.start/stop 带 id，必须回执。"]
+  },
+  {
+    id:"alert-center", name:"告警中心 Alert Center", size:"360 宽 · 右上浮层 · z 30",
+    duty:"分级列出告警，携带 code/objectId 与 2 s 去重计数，可点击定位。",
+    closeup:function(){ return floatHTML(PR.alertCenter(), 'float--standalone', 'alert-center'); },
+    states:{
+      loading:"列表骨架",
+      ready:"info/warning/error/fatal + code/objectId + ×N",
+      empty:"无告警显示“一切正常”，不留空行",
+      error:"error/fatal 常驻，需手动关闭",
+      offline:"顶部横幅“引擎无响应” + 保留最后告警",
+      timeout:"定位无回执标“定位超时”",
+      degraded:"仅显示 error/fatal，info/warn 标“降级”",
+      locked:"fatal 全屏遮罩锁输入 + 重载按钮"
+    },
+    points:["同一 code + objectId 在 2 s 内只留一条，次数累加到条目。","点击 → focus.object ↔ focus.done，引擎高亮并移动相机。"]
+  },
+  {
+    id:"scenario-cards", name:"工况卡片 Scenario Cards", size:"居中浮层 · 三列卡片 · 约 1080 宽",
+    duty:"搬运/焊接/码垛入口，展示机型与节拍，载入中禁止重复点击。",
+    closeup:function(){ return floatHTML(PR.scenarioCards(), 'float--standalone', 'scenario-cards'); },
+    states:{
+      loading:"卡片骨架 + “工况库加载中”",
+      ready:"搬运/焊接/码垛 + 机型/预计节拍/缩略图",
+      empty:"无工况显示“暂无可用工况”",
+      error:"载入失败卡片显示 code + 重试",
+      offline:"禁用载入按钮 + “引擎无响应”",
+      timeout:"载入中 >15 s 显示“继续等待 / 取消”",
+      degraded:"隐藏缩略图，仅文字卡片",
+      locked:"载入中锁定其它卡片 + 内联进度"
+    },
+    points:["scenario.load → scenario.loaded 后切底栏工况名并复位数据面板。","缩略图为占位；场景内容来自机型配置，不硬编码（AR-10）。"]
+  },
+  {
+    id:"camera-panel", name:"相机面板 Camera Panel", size:"360 宽 · 右上浮层",
+    duty:"前端计算 yaw/pitch/distance/target，经 camera.set 下发引擎。",
+    closeup:function(){ return floatHTML(PR.cameraPanel(), 'float--standalone', 'camera-panel'); },
+    states:{
+      loading:"面板骨架",
+      ready:"yaw/pitch/distance/target 滑杆 + 数值",
+      empty:"无相机状态显示“默认视角”",
+      error:"下发失败回滚 + toast code",
+      offline:"滑杆禁用 + “引擎无响应”",
+      timeout:"15 s 无回执提示 + 回滚",
+      degraded:"仅 yaw/pitch 可改，distance/target 锁定",
+      locked:"回放/示教中锁定相机 + 提示"
+    },
+    points:["视角属表现层状态，前端算，避免刷新丢失。","滚轮缩放仅在画布内 preventDefault，画布外不拦截页面滚动。"]
+  },
+  {
+    id:"modal", name:"二次确认 Modal", size:"全屏遮罩 · 单弹窗 · z 70",
+    duty:"“必须先处理完才能继续操作 3D”时用遮罩弹窗锁输入；一屏一个。",
+    closeup:function(){ return PR.modal(); },
+    states:{
+      loading:"不出现（模态仅在需要确认时生成）",
+      ready:"遮罩 + 单弹窗 + 确认/取消 + Esc 出口",
+      empty:"无待确认事项则无弹窗",
+      error:"确认失败留在弹窗 + 显示 code",
+      offline:"确认禁用 + “引擎无响应” + 可取消",
+      timeout:"15 s 无回执提示 + 保持锁输入",
+      degraded:"降级为轻提示（不锁输入，属浮层范畴）",
+      locked:"锁输入 / 一屏一个 / Esc 出口；未处理不可操作 3D"
+    },
+    points:["模态二分判据：阻塞式用遮罩；否则浮窗/toast，不阻塞。","复位 sim.reset 需二次确认；确认后等 command.result 再关闭。"]
+  }
+];
+
+var PANEL_BY_ID = {};
+for (var _pi = 0; _pi < PANELS.length; _pi++){ PANEL_BY_ID[PANELS[_pi].id] = PANELS[_pi]; }
+var SCREEN_BY_ID = {};
+for (var _si = 0; _si < SCREENS.length; _si++){ SCREEN_BY_ID[SCREENS[_si].id] = SCREENS[_si]; }
+
+/* ============================================================
+   4. 评审抽屉 / 渲染单幕
+   ============================================================ */
+function matrixTable(p){
+  var rows = STATES.map(function(st){
+    return '<tr><td class="st">' + st.label + '</td><td>' + p.states[st.key] + '</td></tr>';
+  }).join("");
+  return '<table class="drawer-matrix"><thead><tr><th>状态</th>'+
+    '<th>用户看到什么 / 能做什么（触发 → 呈现 → 能力）</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+function panelDrawerHTML(p){
+  return '<div class="drawer-panel">'+
+    '<p class="u-muted">职责：' + p.duty + '</p>'+
+    '<p class="u-muted">尺寸 / 锚点：' + p.size + '</p>'+
+    matrixTable(p)+
+    '<ul>' + p.points.map(function(x){ return '<li>' + x + '</li>'; }).join("") + '</ul>'+
+  '</div>';
+}
+function screenDrawerHTML(sc){
+  var inner = '';
+  if (sc.panelIds && sc.panelIds.length){
+    inner = sc.panelIds.map(function(pid){
+      return PANEL_BY_ID[pid] ? panelDrawerHTML(PANEL_BY_ID[pid]) : '';
+    }).join("");
+  } else {
+    inner = '<p class="u-muted">启动三态：loading（进度骨架）→ ready（boot.ready 唯一判据）→ fatal（WebGL 2.0 / 构建产物 / 桥缺失，不白屏）。</p>';
+  }
+  return '<details class="review-drawer"><summary>评审抽屉 · ' + sc.name + ' · 职责 / 尺寸锚点 / 八态矩阵 / 口径要点</summary>'+
+    '<div class="drawer-body">' + inner + '</div></details>';
+}
+function panelFocusDrawerHTML(p){
+  return '<details class="review-drawer"><summary>评审抽屉 · ' + p.name + ' · 职责 / 尺寸锚点 / 八态矩阵 / 口径要点</summary>'+
+    '<div class="drawer-body">' + panelDrawerHTML(p) + '</div></details>';
+}
+
+function render(){
+  var q = new URLSearchParams(location.search);
+  var shotId = q.get("shot") || "main-ready";
+  var onlyId = q.get("only");
+  var sc = SCREEN_BY_ID[shotId] || SCREEN_BY_ID["main-ready"];
+  var app = document.getElementById("app");
+  /* clean=1：只输出舞台与当前幕浮层，不产生任何评审外壳节点 */
+  if (q.get("clean") === "1"){
+    app.innerHTML = sc.render();
+    return;
+  }
+  if (onlyId && PANEL_BY_ID[onlyId]){
+    var p = PANEL_BY_ID[onlyId];
+    app.innerHTML = '<section class="section" id="s2">'+
+      '<div class="shot-wrap" id="panel-wrap-' + p.id + '">'+
+        '<div class="cap"><b>面板 · ' + p.id + '</b><span>' + p.name + ' · 单节特写 · 点标题侧按钮现场收放</span>'+
+          '<span class="cap-end">' + fake() + '</span></div>'+
+        '<div class="shot"><div class="shot-frame">' + stageHTML() +
+          '<div class="overlay-root u-focus-root">' + p.closeup() + '</div>' + annotLayer() +
+        '</div></div>'+
+        panelFocusDrawerHTML(p)+
+      '</div>'+
+    '</section>';
+  } else {
+    app.innerHTML = '<section class="section" id="s1">'+
+      '<div class="shot-wrap" id="shot-' + sc.id + '">'+
+        '<div class="cap"><b>幕 · ' + sc.id + '</b><span>' + sc.name + ' — ' + sc.desc + '</span>'+
+          '<span class="cap-end">' + fake() + '</span></div>'+
+        '<div class="shot"><div class="shot-frame">' + sc.render() + annotLayer() + '</div></div>'+
+        screenDrawerHTML(sc)+
+      '</div>'+
+    '</section>'+
+    '<p class="footer-note">本页为 M9 评审样张（REVIEW-ONLY），非产品 UI。三维区域为占位，引擎只渲染三维画面（AR-15）。'+
+    '舞台恒暗不随 Web 主题换肤；玻璃展开态 alpha 0.32、blur 18px，可隐约透出下方网格与剪影。'+
+    '视觉令牌来自 tokens.css、组件样式来自 components.css；标注层与评审外壳不参与实现。'+
+    '内部角度 rad，导出 deg（AR-11），Δt=1/240 s（AR-01）。</p>';
+  }
+}
+
+/* ============================================================
+   5. 缩放 / 主题 / 四路由 / 收放交互
+   ============================================================ */
+function fitShots(){
+  var shots = document.querySelectorAll(".shot");
+  var header = document.querySelector(".mock-header");
+  var main = document.querySelector(".mock-main");
+  var headerH = header ? header.offsetHeight : 0;
+  var padV = 0;
+  if (main){ var cs = getComputedStyle(main); padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom); }
+  var capH = 24;
+  var availH = window.innerHeight - headerH - padV - capH;
+  var maxW = Math.floor(Math.min(1920, availH * 16 / 9));
+  if (maxW < 480) maxW = 480;
+  for (var i = 0; i < shots.length; i++){
+    var el = shots[i];
+    el.style.maxWidth = maxW + "px";
+    var frame = el.querySelector(".shot-frame");
+    if (!frame || !el.clientWidth) continue;
+    frame.style.transform = "scale(" + (el.clientWidth / 1920) + ")";
+  }
+}
+function applyTheme(t){ document.documentElement.dataset.theme = (t === "light" ? "light" : "dark"); }
+/* 样张几何探针（REVIEW-ONLY）：写入 window 与 DOM，供 --dump-dom 自动验收 */
+function rectOf(el){
+  if (!el) return null;
+  var r = el.getBoundingClientRect();
+  return { x:Math.round(r.x), y:Math.round(r.y), width:Math.round(r.width), height:Math.round(r.height) };
+}
+function isShellHidden(el){
+  if (!el || el.hidden) return true;
+  var cs = window.getComputedStyle(el);
+  return cs.display === "none" || cs.visibility === "hidden";
+}
+function setProbe(){
+  var stage = document.querySelector(".stage");
+  var shot = document.querySelector(".shot");
+  var sels = [".mock-header", ".cap", ".section-hd", ".footer-note", ".review-drawer", ".annot-layer"];
+  var shellHidden = sels.every(function(sel){
+    var els = document.querySelectorAll(sel);
+    for (var i = 0; i < els.length; i++){ if (!isShellHidden(els[i])) return false; }
+    return true;
+  });
+  var probe = {
+    stageRect:rectOf(stage), shellHidden:shellHidden, shotRect:rectOf(shot) || rectOf(stage),
+    viewport:{ width:window.innerWidth, height:window.innerHeight },
+    clean:new URLSearchParams(location.search).get("clean") === "1"
+  };
+  window.__M9_PROBE__ = probe;
+  var node = document.getElementById("m9-probe");
+  if (!node){
+    node = document.createElement("script");
+    node.type = "application/json";
+    node.id = "m9-probe";
+    document.head.appendChild(node);
+  }
+  node.textContent = JSON.stringify(probe);
+}
+function applyRoute(){
+  var q = new URLSearchParams(location.search);
+  var theme = q.get("theme");
+  if (theme) applyTheme(theme);
+  var clean = q.get("clean") === "1";
+  document.documentElement.classList.toggle("is-clean", clean);
+  var annot = q.get("annot") === "1" && !clean;
+  if (annot) document.documentElement.dataset.annot = "1";
+  else delete document.documentElement.dataset.annot;
+  var layers = document.querySelectorAll(".annot-layer");
+  for (var i = 0; i < layers.length; i++){ layers[i].hidden = !annot; }
+  var shot = q.get("shot") || "main-ready";
+  var links = document.querySelectorAll(".mock-nav a");
+  for (var j = 0; j < links.length; j++){
+    links[j].classList.toggle("is-current", links[j].getAttribute("data-shot") === shot);
+  }
+  var sel = document.getElementById("onlySel");
+  if (sel) sel.value = q.get("only") || "";
+  var ab = document.getElementById("annotBtn");
+  if (ab) ab.classList.toggle("btn--active", annot);
+}
+function bindUI(){
+  var themeBtn = document.getElementById("themeBtn");
+  if (themeBtn) themeBtn.addEventListener("click", function(){
+    var u = new URL(location.href);
+    var next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    u.searchParams.set("theme", next);
+    history.replaceState(null, "", u);
+    applyTheme(next);
+  });
+  var annotBtn = document.getElementById("annotBtn");
+  if (annotBtn) annotBtn.addEventListener("click", function(){
+    var u = new URL(location.href);
+    if (u.searchParams.get("annot") === "1") u.searchParams.delete("annot");
+    else u.searchParams.set("annot", "1");
+    history.replaceState(null, "", u);
+    applyRoute();
+  });
+  var sel = document.getElementById("onlySel");
+  if (sel) sel.addEventListener("change", function(){
+    var u = new URL(location.href);
+    if (sel.value) u.searchParams.set("only", sel.value);
+    else u.searchParams.delete("only");
+    location.href = u.toString();
+  });
+  var links = document.querySelectorAll(".mock-nav a");
+  for (var i = 0; i < links.length; i++){
+    links[i].addEventListener("click", function(e){
+      e.preventDefault();
+      var u = new URL(location.href);
+      u.searchParams.set("shot", this.getAttribute("data-shot"));
+      u.searchParams.delete("only");
+      history.replaceState(null, "", u);
+      render(); applyRoute(); fitShots();
+    });
+  }
+  document.addEventListener("click", function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var btn = t.closest("[data-float-toggle]");
+    if (!btn) return;
+    var fl = btn.closest(".float");
+    if (!fl) return;
+    var collapsed = fl.classList.toggle("is-collapsed");
+    fl.classList.toggle("is-expanded", !collapsed);
+    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  });
+}
+function init(){
+  render();
+  applyRoute();
+  fitShots();
+  bindUI();
+  setProbe();
+  window.addEventListener("load", setProbe);
+  window.addEventListener("resize", function(){ fitShots(); setProbe(); });
+}
+init();
+</script>
+</body>
+</html>

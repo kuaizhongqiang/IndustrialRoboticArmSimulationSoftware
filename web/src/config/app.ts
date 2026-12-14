@@ -1,0 +1,143 @@
+/**
+ * 前端常量真源：刷新率 / 画质档位 / 相机默认 / WebGL 构建入口 / 稳定错误码。
+ *
+ * 依据：M10 §4（画布、相机、像素比）、§5（刷新率）、§6（命令超时）、§10（加载与降级）。
+ * 禁止在其它文件里重复写这些字面量。
+ */
+
+/** 引擎上行合并后的最大频率（M10 §5：≥50 ms 合并，上限 20 Hz）。 */
+export const SNAPSHOT_MAX_HZ = 20;
+
+/** 关节表 / 末端位姿面板刷新率（M10 §5，上限 30 Hz）。 */
+export const PANEL_REFRESH_HZ = 10;
+
+/** 时序图绘制上限（M10 §5）。 */
+export const TELEMETRY_DRAW_HZ = 30;
+
+/** 状态条刷新率（M10 §5）。 */
+export const STATUS_BAR_HZ = 2;
+
+/** 命令回执等待上限：超时提示「引擎无响应」（M10 §6）。 */
+export const COMMAND_TIMEOUT_MS = 15_000;
+
+/** WebGL 加载超时：提示可继续等待或重试，不禁用画布（M10 §10）。 */
+export const LOAD_TIMEOUT_MS = 60_000;
+
+/** 容器尺寸变化防抖（M10 §4）。 */
+export const RESIZE_DEBOUNCE_MS = 100;
+
+/** 幂等期望值合并窗口（M11 §2：≥50 ms 合并 + 同值去重）。 */
+export const EXPECTATION_MERGE_MS = 50;
+
+/** 告警列表上界（M10 §2：最多 200 条）。 */
+export const ALERT_BUFFER_MAX = 200;
+
+/** 像素比上限：超过 2 无收益且显著增加填充率（M10 §4）。 */
+export const MAX_PIXEL_RATIO = 2;
+
+/**
+ * 相机默认视角（M10 §4：yaw/pitch/distance/target 由前端计算）。
+ * 角度用 deg、长度用 m —— 与 AR-11「引擎内部 rad/m，导出边界转 deg/mm」一致。
+ */
+export const CAMERA_DEFAULT = {
+  yawDeg: 45,
+  pitchDeg: -20,
+  distanceM: 2.5,
+  targetM: [0, 0, 0.8],
+} as const;
+
+/** 画质档位：像素比与阴影开关，供设置面板与 loader 取用。 */
+export const QUALITY_TIERS = {
+  low: { pixelRatioMax: 1, shadows: false },
+  medium: { pixelRatioMax: 1.5, shadows: true },
+  high: { pixelRatioMax: 2, shadows: true },
+} as const;
+
+/** 画质档位名。 */
+export type QualityTier = keyof typeof QUALITY_TIERS;
+
+/**
+ * WebGL 构建入口（BuildTools/WebGL 产物，不入库）。
+ * 路径集中于此处：构建命名一改，只改这里。
+ */
+export const UNITY_BUILD = {
+  loaderUrl: 'assets/WebGL/Build.loader.js',
+  config: {
+    dataUrl: 'assets/WebGL/Build.data',
+    frameworkUrl: 'assets/WebGL/Build.framework.js',
+    codeUrl: 'assets/WebGL/Build.wasm',
+  },
+} as const;
+
+/** 页面侧 buildId，随 `bridge.hello` 上报（M11 §3）。 */
+export const WEB_BUILD_ID = 'web@0.1.0';
+
+/** 页面声明支持的通道能力，随 `bridge.hello` 上报。 */
+export const WEB_CAPABILITIES = [
+  'sim.pause',
+  'sim.resume',
+  'sim.step',
+  'sim.reset',
+  'camera.set',
+  'focus.object',
+  'jog.start',
+  'jog.stop',
+  'program.play',
+  'program.pause',
+  'program.stop',
+  'scenario.load',
+  'telemetry.export',
+  'waypoint.record',
+] as const;
+
+/**
+ * 页面侧稳定错误码（`CommandResult.code` 与 fatal 原因共用）。
+ * 形如 `ERR-M11-00x` 的码由引擎/契约登记；这里是 Web 本地产生的降级原因。
+ */
+export const WEB_CODES = {
+  webglUnavailable: 'webgl_unavailable',
+  buildMissing: 'build_missing',
+  unityInitFailed: 'unity_init_failed',
+  loadTimeout: 'load_timeout',
+  engineUnresponsive: 'engine_unresponsive',
+  bridgeNotReady: 'bridge_not_ready',
+  invalidCommand: 'invalid_command',
+  unsupportedResultType: 'unsupported_result_type',
+  sessionDisposed: 'session_disposed',
+  invalidEnvelope: 'invalid_envelope',
+  unknownType: 'unknown_type',
+} as const;
+
+/** 页面侧错误码取值。 */
+export type WebCode = (typeof WEB_CODES)[keyof typeof WEB_CODES];
+
+/**
+ * fatal 原因码别名（向后兼容 `unity/loader.ts` 的引用）。
+ * 与 `WEB_CODES` 同源，避免同一语义出现两套字面量。
+ */
+export const FATAL_CODES = {
+  webglUnavailable: WEB_CODES.webglUnavailable,
+  buildMissing: WEB_CODES.buildMissing,
+  unityInitFailed: WEB_CODES.unityInitFailed,
+  loadTimeout: WEB_CODES.loadTimeout,
+} as const;
+
+/**
+ * WebGL 产物路径（扁平结构，`unity/loader.ts` 直接取 dataUrl/frameworkUrl/codeUrl）。
+ * 从 `UNITY_BUILD` 派生，保持单一字面量真源。
+ */
+export interface UnityBuildPaths {
+  readonly loaderUrl: string;
+  readonly dataUrl: string;
+  readonly frameworkUrl: string;
+  readonly codeUrl: string;
+  readonly streamingAssetsUrl?: string;
+}
+
+/** WebGL 产物路径别名（扁平化，供 loader 直接解构）。 */
+export const UNITY_BUILD_PATHS: UnityBuildPaths = {
+  loaderUrl: UNITY_BUILD.loaderUrl,
+  dataUrl: UNITY_BUILD.config.dataUrl,
+  frameworkUrl: UNITY_BUILD.config.frameworkUrl,
+  codeUrl: UNITY_BUILD.config.codeUrl,
+};

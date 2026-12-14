@@ -1,0 +1,257 @@
+{
+  "$schema": "./bridge.schema.json",
+  "version": 1,
+  "protocol": "robo-bridge",
+  "generatedTargets": {
+    "csharp": "Assets/Scripts/Bridge/Generated/BridgeProtocol.g.cs",
+    "typescript": "web/contracts/index.ts"
+  },
+  "errorCodes": [
+    "ERR-M11-001",
+    "ERR-M11-002",
+    "ERR-M10-001",
+    "ERR-M9-001",
+    "ERR-M8-001",
+    "ERR-M8-002"
+  ],
+  "degradation": {
+    "pageHostMissing": { "behavior": "warnOnceAndDrop", "throws": false },
+    "unknownType": { "behavior": "dropAndCount", "counter": "unknown" },
+    "malformed": { "behavior": "dropAndCount", "counter": "malformed" },
+    "beforeHandshake": { "behavior": "dropAndCount", "replayOn": "boot.ready" },
+    "bridgeMissingAtStartup": { "behavior": "fatal", "code": "ERR-M11-002" },
+    "oldPageNewEngine": { "behavior": "ignoreUnknownAndCount" },
+    "newPageOldEngine": { "behavior": "degradeToMinimalCapabilities", "missingField": "unprovided" },
+    "duplicateClient": { "behavior": "reject", "code": "duplicate_client" }
+  },
+  "types": {
+    "BridgeStats": {
+      "sent": "int",
+      "dropped": "int",
+      "malformed": "int",
+      "unknown": "int",
+      "unattached": "int"
+    },
+    "RobotSnapshot": {
+      "robotId": "int",
+      "jointsDeg": "double[6]",
+      "velocities": "double[6]",
+      "torques": "double[6]",
+      "tcp": "TcpSnapshot"
+    },
+    "TcpSnapshot": {
+      "xMm": "double",
+      "yMm": "double",
+      "zMm": "double",
+      "rxDeg": "double",
+      "ryDeg": "double",
+      "rzDeg": "double",
+      "toolName": "string"
+    },
+    "CommandResult": {
+      "id": "string",
+      "ok": "bool",
+      "code": "string",
+      "message": "string"
+    },
+    "AlertEntry": {
+      "code": "string",
+      "severity": "string",
+      "objectId": "string?",
+      "message": "string",
+      "count": "int"
+    },
+    "WaypointItem": {
+      "id": "int",
+      "name": "string",
+      "jointsDeg": "double[6]"
+    }
+  },
+  "messages": [
+    {
+      "type": "bridge.hello", "dir": "bidirectional", "kind": "handshake", "channel": "both",
+      "payload": { "protocol": "string", "buildId": "string", "capabilities": "string[]" },
+      "frequencyLimit": null, "producer": "bridge", "consumer": "bridge", "onLost": "degradeToMinimalCapabilities",
+      "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "boot.ready", "dir": "downstream", "kind": "fact", "channel": "web",
+      "payload": {}, "frequencyLimit": null, "producer": "engine", "consumer": "web",
+      "onLost": "webStaysLoading", "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "state.query", "dir": "upstream", "kind": "query", "channel": "both",
+      "payload": {}, "frequencyLimit": null, "producer": "web|cli", "consumer": "engine",
+      "onLost": "noSnapshot", "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "state.snapshot", "dir": "downstream", "kind": "fact", "channel": "both",
+      "payload": {
+        "phase": "string", "frameIndex": "long", "simTime": "double", "paused": "bool",
+        "timeScale": "double", "robot": "RobotSnapshot", "bridge": "BridgeStats"
+      },
+      "frequencyLimit": "50ms", "producer": "engine", "consumer": "web|cli",
+      "onLost": "panelLag", "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "sim.resume", "dir": "upstream", "kind": "command", "channel": "both",
+      "payload": {}, "frequencyLimit": null, "producer": "web|cli", "consumer": "engine",
+      "onLost": "noAction", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "sim.pause", "dir": "upstream", "kind": "command", "channel": "both",
+      "payload": {}, "frequencyLimit": null, "producer": "web|cli", "consumer": "engine",
+      "onLost": "noAction", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "sim.step", "dir": "upstream", "kind": "command", "channel": "both",
+      "payload": { "count": "int" }, "frequencyLimit": null, "producer": "web|cli", "consumer": "engine",
+      "onLost": "noStep", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "sim.reset", "dir": "upstream", "kind": "command", "channel": "both",
+      "payload": { "keepProgram?": "bool" }, "frequencyLimit": null, "producer": "web|cli", "consumer": "engine",
+      "onLost": "noReset", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "sim.timeScale", "dir": "upstream", "kind": "idempotent", "channel": "web",
+      "payload": { "scale": "double" }, "frequencyLimit": "50ms", "producer": "web", "consumer": "engine",
+      "onLost": "scaleNotApplied", "sinceVersion": 1, "permission": "control",
+      "note": "FR-M9-04/FR-M10-04 时间缩放已裁剪；消息保留但 Web UI 不暴露控件，见 issue #74"
+    },
+    {
+      "type": "camera.set", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "yaw": "double", "pitch": "double", "distance": "double", "target": "double[3]" },
+      "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "viewUnchanged", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "focus.object", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "objectId": "string" }, "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "noFocus", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "focus.done", "dir": "downstream", "kind": "fact", "channel": "web",
+      "payload": { "objectId": "string", "ok": "bool" }, "frequencyLimit": null,
+      "producer": "engine", "consumer": "web", "onLost": "noFeedback",
+      "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "jog.start", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "frame": "string", "axis": "int", "direction": "int", "speedScale": "double" },
+      "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "jogNotStarted", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "jog.stop", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "frame": "string", "axis": "int" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "jogMayNotStop",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result",
+      "safety": "mustSendOnPointerUpCancelBlur"
+    },
+    {
+      "type": "program.play", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "programId?": "string" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "noPlayback",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "program.pause", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": {}, "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "noPlayback", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "program.stop", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": {}, "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "noPlayback", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "waypoint.record", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "name?": "string" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "recordFailed",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "waypoint.list", "dir": "downstream", "kind": "fact", "channel": "web",
+      "payload": { "items": "WaypointItem[]" }, "frequencyLimit": null,
+      "producer": "engine", "consumer": "web", "onLost": "listStale",
+      "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "scenario.load", "dir": "upstream", "kind": "command", "channel": "both",
+      "payload": { "scenarioId": "string" }, "frequencyLimit": null,
+      "producer": "web|cli", "consumer": "engine", "onLost": "scenarioUnchanged",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "scenario.loaded", "dir": "downstream", "kind": "fact", "channel": "both",
+      "payload": { "scenarioId": "string", "robotId": "int" }, "frequencyLimit": null,
+      "producer": "engine", "consumer": "web|cli", "onLost": "scenarioNameStale",
+      "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "telemetry.export", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "columns": "string[]", "format": "string" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "noData",
+      "sinceVersion": 1, "permission": "read",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "telemetry.data", "dir": "downstream", "kind": "fact", "channel": "web",
+      "payload": { "chunkIndex": "int", "chunkCount": "int", "encoding": "string", "bytes": "string" },
+      "frequencyLimit": null, "producer": "engine", "consumer": "web",
+      "onLost": "exportIncomplete", "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "alert.raise", "dir": "downstream", "kind": "fact", "channel": "web",
+      "payload": { "code": "string", "severity": "string", "objectId?": "string", "message": "string" },
+      "frequencyLimit": null, "producer": "engine", "consumer": "web",
+      "onLost": "alertInvisible", "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "error.report", "dir": "downstream", "kind": "fact", "channel": "both",
+      "payload": { "code": "string", "message": "string", "severity": "string" },
+      "frequencyLimit": null, "producer": "engine", "consumer": "web|cli",
+      "onLost": "fatalInvisible", "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "command.result", "dir": "downstream", "kind": "result", "channel": "both",
+      "payload": { "id": "string", "ok": "bool", "code": "string", "message": "string" },
+      "frequencyLimit": null, "producer": "engine", "consumer": "web|cli",
+      "onLost": "callerWaitsForever", "sinceVersion": 1, "permission": "read",
+      "requiresId": true
+    },
+    {
+      "type": "log.query", "dir": "upstream", "kind": "query", "channel": "cli",
+      "payload": { "since": "long", "level": "string" }, "frequencyLimit": null,
+      "producer": "cli", "consumer": "engine", "onLost": "logTailMissing",
+      "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "log.entries", "dir": "downstream", "kind": "fact", "channel": "cli",
+      "payload": { "entries": "string[]" }, "frequencyLimit": null,
+      "producer": "engine", "consumer": "cli", "onLost": "logTailMissing",
+      "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "step.jump", "dir": "upstream", "kind": "command", "channel": "cli",
+      "payload": { "process": "string", "step": "int" }, "frequencyLimit": null,
+      "producer": "cli", "consumer": "engine", "onLost": "noJump",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    }
+  ]
+}
