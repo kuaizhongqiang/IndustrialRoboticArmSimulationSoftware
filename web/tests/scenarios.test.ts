@@ -215,7 +215,9 @@ describe('scenario.loaded 载荷解析', () => {
     expect(readLoadedScenarioId([{ scenarioId: 'Welding' }])).toBeNull();
     expect(readLoadedScenarioId({ scenarioId: 'Nope' })).toBeNull();
     expect(readLoadedScenarioId({})).toBeNull();
-    expect(readLoadedRobotId({ robotId: 7 })).toBeNull();
+    // 契约 `scenario.loaded.robotId` 是 int：数字必须被正确读出（曾因按 string 判断而恒为 null）
+    expect(readLoadedRobotId({ robotId: 7 })).toBe(7);
+    expect(readLoadedRobotId({ robotId: Number.NaN })).toBeNull();
     expect(readLoadedRobotId({})).toBeNull();
   });
 });

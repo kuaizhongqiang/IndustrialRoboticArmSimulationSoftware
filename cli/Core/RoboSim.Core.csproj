@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style wrapper that compiles the Unity assembly definition RoboSim.Core
+    (Assets/Scripts/Core/RoboSim.Core.asmdef, noEngineReferences: true) as a plain
+    net8.0 class library, so the kernel CLI can reference the very same algorithm
+    sources instead of re-implementing them (M12 §2, decision A2 = option B).
+
+    Why this file lives in cli/Core instead of cli/:
+      `dotnet build cli` must keep working. MSBuild refuses to build a directory that
+      holds more than one project file (MSB1050), and several projects sharing one
+      obj/ directory would overwrite each other's project.assets.json.
+
+    The sources are included read-only (no copies). Anything under an Editor folder
+    is excluded: Unity editor code cannot compile against a plain .NET target.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>RoboSim.Core</RootNamespace>
+    <AssemblyName>RoboSim.Core</AssemblyName>
+    <!-- Unity sources are not nullable-annotated and rely on implicit usings being off. -->
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Description>RoboSim.Core (L6/L5 algorithms) compiled from Assets/Scripts/Core for the headless kernel CLI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/**/*.cs"
+             Exclude="../../Assets/Scripts/Core/**/Editor/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Same library version as the Unity project (Packages/manifest.json / NuGetForUnity). -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+</Project>

@@ -294,11 +294,16 @@ export function readLoadedScenarioId(payload: unknown): ScenarioId | null {
  *
  * @param payload 入站载荷
  */
-export function readLoadedRobotId(payload: unknown): string | null {
+export function readLoadedRobotId(payload: unknown): string | number | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
     return null;
   }
   const value = (payload as Record<string, unknown>)['robotId'];
+  // 契约 `scenario.loaded.robotId` 是 int（引擎实例 id）；此处同时接受字符串以兼容
+  // 早期按机型 id 传入的实现，避免把数字误判为 null 导致底栏机型 id 恒空。
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
@@ -327,7 +332,7 @@ export interface ScenarioViewOptions {
   /**
    * 载入成功回调：外壳据此切换底栏工况名并复位数据面板（M10 §8）。
    */
-  readonly onLoaded?: (definition: ScenarioDefinition, robotId: string | null) => void;
+  readonly onLoaded?: (definition: ScenarioDefinition, robotId: string | number | null) => void;
   /** 载入失败回调（UI 已在卡片上展示 code）。 */
   readonly onFailed?: (definition: ScenarioDefinition, code: string, message: string) => void;
   /** 引擎未就绪时全部按钮禁用（M10 §6「未就绪全禁用」）。 */

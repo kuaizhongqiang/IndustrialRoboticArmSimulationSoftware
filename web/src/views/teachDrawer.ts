@@ -9,10 +9,12 @@
  * 其余：速度档 1/10/50/100%（切换即生效，切换时先停再按新档重发）、
  * 点位列表（记录 / 重命名 / 删除 / 上移下移）、程序回放 / 暂停 / 停止 / 单步。
  *
- * 契约缺口（已在交付报告标注）：`waypoint.rename` / `waypoint.delete` /
- * `waypoint.move` / `program.step` 在 `contracts/bridge.json` 中不存在，
- * 故点位编辑为本地操作（通过 `onWaypointsChange` 交给应用层持久化），
- * 程序单步复用 `sim.step{count:1}`。
+ * 点位编辑一律走桥（M11 §3）：`waypoint.rename` / `waypoint.delete` /
+ * `waypoint.move`，程序单步走 `program.step`（指令级单步，区别于 `sim.step`
+ * 的仿真步）。**禁乐观更新**：等 `command.result{ok:true}` 才改本地列表，
+ * 失败保留原状并展示 `code`；权威列表仍以 `waypoint.list` 事实为准
+ * （`app/bootstrap.ts` 订阅后调用 `setWaypoints`）。纯函数（载荷与列表变换）
+ * 单独导出，便于在 node 环境测试（不触碰 DOM）。
  */
 import { createFloatPanel, type FloatPanelHandle } from '../ui/floatPanel';
 import { createButton, createSegmented, type ButtonHandle, type SegmentedHandle } from '../ui/button';
@@ -33,6 +35,105 @@ export const JOG_TIMEOUT_MS = 15000;
 export const SPEED_TIERS = [1, 10, 50, 100] as const;
 /** 默认速度档（%）。 */
 export const DEFAULT_SPEED_TIER = 50;
+
+/** 点位编辑操作（M10 §7 / M11 §3 的 `waypoint.*`）。 */
+export type WaypointEdit =
+  | { readonly kind: 'rename'; readonly id: number; readonly name: string }
+  | { readonly kind: 'delete'; readonly id: number }
+  | { readonly kind: 'move'; readonly id: number; readonly toIndex: number };
+
+/** 一条待发命令（`type` + `payload`；payload 必填，M11 §2）。 */
+export interface BridgeCommand {
+  readonly type: string;
+  readonly payload: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * 点位编辑 → 命令（载荷形状在此唯一收敛，避免各处手拼字段）。
+ *
+ * @param edit 编辑操作
+ * @returns 命令类型与载荷
+ */
+export function toWaypointCommand(edit: WaypointEdit): BridgeCommand {
+  if (edit.kind === 'rename') {
+    return { type: 'waypoint.rename', payload: { id: edit.id, name: edit.name } };
+  }
+  if (edit.kind === 'delete') {
+    return { type: 'waypoint.delete', payload: { id: edit.id } };
+  }
+  return { type: 'waypoint.move', payload: { id: edit.id, toIndex: edit.toIndex } };
+}
+
+/** 程序单步（指令级，M11 §3）：无参数但 payload 必填。 */
+export const PROGRAM_STEP_COMMAND: BridgeCommand = { type: 'program.step', payload: {} };
+
+/** 索引夹在 `[0, length-1]`（空列表返回 0）。 */
+function clampIndex(index: number, length: number): number {
+  if (length <= 0) {
+    return 0;
+  }
+  return Math.min(length - 1, Math.max(0, index));
+}
+
+/** 把 id 对应点位移动到 toIndex（不可变；未命中 id 或位置未变时返回原数组）。 */
+function moveWaypoint(
+  items: readonly WaypointItemLike[],
+  id: number,
+  toIndex: number,
+): readonly WaypointItemLike[] {
+  const from = items.findIndex((item) => item.id === id);
+  if (from < 0) {
+    return items;
+  }
+  const to = clampIndex(toIndex, items.length);
+  if (to === from) {
+    return items;
+  }
+  const next = items.slice();
+  const moved = next.splice(from, 1)[0];
+  if (moved === undefined) {
+    return items;
+  }
+  next.splice(to, 0, moved);
+  return next;
+}
+
+/**
+ * 应用一次点位编辑（纯函数；未命中 id 时返回原数组）。
+ *
+ * @param items 当前点位列表
+ * @param edit 编辑操作
+ * @returns 新列表或原列表
+ */
+export function applyWaypointEdit(
+  items: readonly WaypointItemLike[],
+  edit: WaypointEdit,
+): readonly WaypointItemLike[] {
+  if (edit.kind === 'rename') {
+    return items.map((item) => (item.id === edit.id ? { ...item, name: edit.name } : item));
+  }
+  if (edit.kind === 'delete') {
+    const next = items.filter((item) => item.id !== edit.id);
+    return next.length === items.length ? items : next;
+  }
+  return moveWaypoint(items, edit.id, edit.toIndex);
+}
+
+/**
+ * 按命令回执决定是否更新列表（**禁乐观更新**：`ok !== true` 时原样返回）。
+ *
+ * @param ok `command.result.ok`
+ * @param items 当前点位列表
+ * @param edit 编辑操作
+ * @returns 新列表或原列表
+ */
+export function applyWaypointEditOnResult(
+  ok: boolean,
+  items: readonly WaypointItemLike[],
+  edit: WaypointEdit,
+): readonly WaypointItemLike[] {
+  return ok ? applyWaypointEdit(items, edit) : items;
+}
 
 /** 点动坐标系。 */
 export type JogFrame = 'joint' | 'cartesian';
@@ -219,6 +320,23 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
     options.onWaypointsChange?.(waypoints);
   };
 
+  /**
+   * 点位编辑：发命令 → 等回执 → 只在 `ok` 时改本地列表（禁乐观更新，M11 §2）。
+   *
+   * @param edit 编辑操作
+   * @param label 提示文案
+   * @returns 回执成功与否
+   */
+  const runWaypointEdit = (edit: WaypointEdit, label: string): Promise<boolean> => {
+    if (!editable()) {
+      return Promise.resolve(false);
+    }
+    const command = toWaypointCommand(edit);
+    return runCommand(command.type, command.payload, label, () => {
+      commitWaypoints(applyWaypointEditOnResult(true, waypoints, edit).slice());
+    });
+  };
+
   const renderWaypoints = (): void => {
     waypointList.textContent = '';
     waypointEmpty.hidden = waypoints.length > 0;
@@ -241,10 +359,20 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
         nameCell.appendChild(input);
         input.focus();
         input.select();
+        let settled = false;
         const commit = (): void => {
+          if (settled) return;
+          settled = true;
           const value = input.value.trim();
-          const next = waypoints.map((wp, i) => (i === index && value !== '' ? { ...wp, name: value } : wp));
-          commitWaypoints(next);
+          if (value === '' || value === item.name) {
+            renderWaypoints();
+            return;
+          }
+          // 输入框保留到回执：ok 时列表换新名，失败/超时回滚为原名（禁乐观更新）
+          void runWaypointEdit(
+            { kind: 'rename', id: item.id, name: value },
+            `重命名 ${item.name} → ${value}`,
+          ).then(() => renderWaypoints());
         };
         input.addEventListener('blur', commit);
         input.addEventListener('keydown', (ev) => {
@@ -253,6 +381,7 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
             commit();
           } else if (ev.key === 'Escape') {
             ev.preventDefault();
+            settled = true;
             renderWaypoints();
           }
         });
@@ -263,49 +392,37 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
         label: '改名',
         size: 'xs',
         variant: 'ghost',
-        title: '本地重命名（契约暂无 waypoint.rename）',
+        title: 'waypoint.rename',
         onClick: beginRename,
       });
       const upBtn = createButton({
         label: '↑',
         size: 'xs',
         variant: 'ghost',
-        title: '上移（本地排序）',
+        title: '上移 waypoint.move（toIndex=index-1）',
         onClick: () => {
           if (!editable() || index === 0) return;
-          const next = waypoints.slice();
-          const current = next[index];
-          const previous = next[index - 1];
-          if (current === undefined || previous === undefined) return;
-          next[index - 1] = current;
-          next[index] = previous;
-          commitWaypoints(next);
+          void runWaypointEdit({ kind: 'move', id: item.id, toIndex: index - 1 }, `上移 ${item.name}`);
         },
       });
       const downBtn = createButton({
         label: '↓',
         size: 'xs',
         variant: 'ghost',
-        title: '下移（本地排序）',
+        title: '下移 waypoint.move（toIndex=index+1）',
         onClick: () => {
           if (!editable() || index >= waypoints.length - 1) return;
-          const next = waypoints.slice();
-          const current = next[index];
-          const following = next[index + 1];
-          if (current === undefined || following === undefined) return;
-          next[index] = following;
-          next[index + 1] = current;
-          commitWaypoints(next);
+          void runWaypointEdit({ kind: 'move', id: item.id, toIndex: index + 1 }, `下移 ${item.name}`);
         },
       });
       const deleteBtn = createButton({
         label: '删除',
         size: 'xs',
         variant: 'danger',
-        title: '删除（本地删除，契约暂无 waypoint.delete）',
+        title: 'waypoint.delete',
         onClick: () => {
           if (!editable()) return;
-          commitWaypoints(waypoints.filter((_, i) => i !== index));
+          void runWaypointEdit({ kind: 'delete', id: item.id }, `删除 ${item.name}`);
         },
       });
 
@@ -331,7 +448,9 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
     size: 'sm',
     title: 'program.play',
     onClick: () => {
-      void runCommand('program.play', {}, '回放');
+      void runCommand('program.play', {}, '回放', () => {
+        programState = 'playing';
+      });
     },
   });
   const programPauseBtn: ButtonHandle = createButton({
@@ -340,7 +459,9 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
     size: 'sm',
     title: 'program.pause',
     onClick: () => {
-      void runCommand('program.pause', {}, '暂停回放');
+      void runCommand('program.pause', {}, '暂停回放', () => {
+        programState = 'paused';
+      });
     },
   });
   const programStopBtn: ButtonHandle = createButton({
@@ -349,42 +470,51 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
     size: 'sm',
     title: 'program.stop',
     onClick: () => {
-      void runCommand('program.stop', {}, '停止回放');
+      void runCommand('program.stop', {}, '停止回放', () => {
+        programState = 'idle';
+      });
     },
   });
   const programStepBtn: ButtonHandle = createButton({
     label: '单步',
     variant: 'plain',
     size: 'sm',
-    title: '程序单步复用 sim.step{count:1}（契约无 program.step）',
+    title: '指令级单步 program.step（区别于 sim.step 的仿真步）',
     onClick: () => {
-      void runCommand('sim.step', { count: 1 }, '程序单步');
+      void runCommand(PROGRAM_STEP_COMMAND.type, PROGRAM_STEP_COMMAND.payload, '程序单步');
     },
   });
 
   /* ---------------- 命令执行 ---------------- */
-  const runCommand = async (type: string, payload: unknown, label: string): Promise<void> => {
+  const runCommand = async (
+    type: string,
+    payload: unknown,
+    label: string,
+    onOk?: () => void,
+  ): Promise<boolean> => {
     if (!ready()) {
       notify(`未就绪（${state.status}）· ${type} 未发送`, 'warn');
-      return;
+      return false;
     }
     try {
       const result = await options.session.sendCommand(type, payload, timeoutMs);
       if (result.ok) {
+        // 先落本地状态再提示：`ok` 是唯一更新依据（禁乐观更新，M11 §3）
+        onOk?.();
         notify(`${label}：${type} 已回执 ok`, 'info');
-        if (type === 'program.play') programState = 'playing';
-        else if (type === 'program.pause') programState = 'paused';
-        else if (type === 'program.stop') programState = 'idle';
       } else {
         notify(`${label}：${type} 失败 · code=${result.code} · ${result.message}`, 'error');
       }
       options.onResult?.(type, result);
+      syncDisabled();
+      return result.ok;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       notify(`${label}：${type} 无回执（${formatElapsedSeconds(timeoutMs)} 超时）· ${detail}`, 'error');
       options.onResult?.(type, undefined);
+      syncDisabled();
+      return false;
     }
-    syncDisabled();
   };
 
   /* ---------------- 点动（安全项） ---------------- */

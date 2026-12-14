@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using RoboSim.Bridge;
 using RoboSim.Bridge.Generated;
+using RoboSim.Core.Diagnostics;
 
 namespace RoboSim.Tests.EditMode.Bridge
 {
@@ -322,6 +323,228 @@ namespace RoboSim.Tests.EditMode.Bridge
             Assert.That((string)envelope["type"], Is.EqualTo(BridgeProtocol.BootReadyType));
             Assert.That(envelope["id"], Is.Null, "facts do not carry an id");
             Assert.That(envelope["payload"].Type, Is.EqualTo(JTokenType.Object));
+        }
+
+        // ---- issue #79: M11 §5 handshake gate (opt-in) ----
+
+        [Test]
+        public void Receive_GateOff_CommandBeforeHandshake_ExecutesNormally()
+        {
+            var (hub, transport, stats) = CreateHub();
+            bool handled = false;
+            hub.Register(BridgeProtocol.SimStepType, _ => handled = true);
+
+            Assert.That(hub.EnforceHandshake, Is.False, "opt-in: the default must stay off so existing callers do not regress");
+            Assert.That(hub.HandshakeCompleted, Is.False);
+
+            hub.Receive("{\"v\":1,\"type\":\"sim.step\",\"id\":\"web-c:1\",\"payload\":{}}");
+
+            Assert.That(handled, Is.True);
+            Assert.That(stats.Dropped, Is.EqualTo(0));
+            Assert.That((bool)JObject.Parse(transport.Sent[0])["payload"]["ok"], Is.True);
+        }
+
+        [Test]
+        public void Receive_GateOn_CommandBeforeHandshake_IsDroppedCountedAndRepliesHandshakeRequired()
+        {
+            var (hub, transport, stats) = CreateHub();
+            hub.EnforceHandshake = true;
+            bool handled = false;
+            hub.Register(BridgeProtocol.SimStepType, _ => handled = true);
+
+            hub.Receive("{\"v\":1,\"type\":\"sim.step\",\"id\":\"web-c:2\",\"payload\":{\"count\":1}}");
+
+            Assert.That(handled, Is.False, "no handler may run before the handshake");
+            Assert.That(stats.Dropped, Is.EqualTo(1));
+            Assert.That(stats.Sent, Is.EqualTo(1));
+            Assert.That(transport.Sent, Has.Count.EqualTo(1));
+
+            JObject reply = JObject.Parse(transport.Sent[0]);
+            Assert.That((string)reply["type"], Is.EqualTo(BridgeProtocol.CommandResultType));
+            Assert.That((string)reply["payload"]["id"], Is.EqualTo("web-c:2"), "the caller must still be able to correlate");
+            Assert.That((bool)reply["payload"]["ok"], Is.False);
+            Assert.That((string)reply["payload"]["code"], Is.EqualTo(BridgeHub.HandshakeRequiredCode));
+        }
+
+        [Test]
+        public void Receive_GateOn_NonCommandBeforeHandshake_IsStillDispatched()
+        {
+            var (hub, transport, stats) = CreateHub();
+            hub.EnforceHandshake = true;
+            bool handled = false;
+            hub.Register(BridgeProtocol.SimTimeScaleType, _ => handled = true);
+
+            hub.Receive("{\"v\":1,\"type\":\"sim.timeScale\",\"payload\":{\"scale\":0.5}}");
+
+            Assert.That(handled, Is.True, "the gate covers commands only");
+            Assert.That(stats.Dropped, Is.EqualTo(0));
+            Assert.That(transport.Sent, Is.Empty);
+        }
+
+        [TestCase(BridgeProtocol.BridgeHelloType, "{\"protocol\":\"robo-bridge\",\"buildId\":\"b\",\"capabilities\":[]}")]
+        [TestCase(BridgeProtocol.BootReadyType, "{}")]
+        public void Receive_GateOn_HandshakeType_CompletesHandshakeAndLetsCommandsThrough(string handshakeType, string payloadJson)
+        {
+            var (hub, transport, _) = CreateHub();
+            hub.EnforceHandshake = true;
+            bool handled = false;
+            hub.Register(BridgeProtocol.SimStepType, _ => handled = true);
+
+            hub.Receive("{\"v\":1,\"type\":\"" + handshakeType + "\",\"payload\":" + payloadJson + "}");
+
+            Assert.That(hub.HandshakeCompleted, Is.True, handshakeType + " must complete the handshake");
+
+            hub.Receive("{\"v\":1,\"type\":\"sim.step\",\"id\":\"web-c:3\",\"payload\":{\"count\":1}}");
+
+            Assert.That(handled, Is.True);
+            Assert.That(transport.Sent, Has.Count.EqualTo(1), "the handshake itself is never answered");
+            Assert.That((bool)JObject.Parse(transport.Sent[0])["payload"]["ok"], Is.True);
+        }
+
+        [Test]
+        public void MarkHandshakeComplete_OpensTheGateForLaterCommands()
+        {
+            var (hub, transport, _) = CreateHub();
+            hub.EnforceHandshake = true;
+            bool handled = false;
+            hub.Register(BridgeProtocol.SimStepType, _ => handled = true);
+
+            hub.Receive("{\"v\":1,\"type\":\"sim.step\",\"id\":\"web-c:4\",\"payload\":{}}");
+            Assert.That(handled, Is.False);
+
+            hub.MarkHandshakeComplete();
+            hub.Receive("{\"v\":1,\"type\":\"sim.step\",\"id\":\"web-c:5\",\"payload\":{}}");
+
+            Assert.That(handled, Is.True);
+            Assert.That(transport.Sent, Has.Count.EqualTo(2));
+            Assert.That((bool)JObject.Parse(transport.Sent[1])["payload"]["ok"], Is.True);
+        }
+
+        // ---- issues #76/#86: the six new contract types register and dispatch ----
+
+        [TestCase(BridgeProtocol.ProgramStepType, "web-n:1", "{}")]
+        [TestCase(BridgeProtocol.WaypointRenameType, "web-n:2", "{\"id\":3,\"name\":\"P3\"}")]
+        [TestCase(BridgeProtocol.WaypointDeleteType, "web-n:3", "{\"id\":4}")]
+        [TestCase(BridgeProtocol.WaypointMoveType, "web-n:4", "{\"id\":5,\"toIndex\":1}")]
+        [TestCase(BridgeProtocol.InteractPickType, "web-n:5", "{\"xNdc\":0.25,\"yNdc\":-0.5}")]
+        public void Register_NewContractType_DispatchesAndRepliesWithSameId(string type, string id, string payloadJson)
+        {
+            var (hub, transport, stats) = CreateHub();
+            var seen = new List<BridgeEnvelope>();
+            hub.Register(type, envelope => seen.Add(envelope));
+
+            Assert.That(BridgeEnvelope.IsCommandType(type), Is.True, type + " must be a command in contracts/bridge.json");
+
+            hub.Receive("{\"v\":1,\"type\":\"" + type + "\",\"id\":\"" + id + "\",\"payload\":" + payloadJson + "}");
+
+            Assert.That(seen, Has.Count.EqualTo(1));
+            Assert.That(seen[0].Type, Is.EqualTo(type));
+            Assert.That(stats.Dropped, Is.EqualTo(0));
+
+            JObject reply = JObject.Parse(transport.Sent[0]);
+            Assert.That((string)reply["payload"]["id"], Is.EqualTo(id));
+            Assert.That((bool)reply["payload"]["ok"], Is.True);
+        }
+
+        [Test]
+        public void RegisterCommand_NewContractType_WithoutSugar_UsesCommandResultOfHandler()
+        {
+            var (hub, transport, _) = CreateHub();
+            hub.RegisterCommand(BridgeProtocol.ProgramStepType, envelope => CommandResult.Success(envelope.Id));
+
+            hub.Receive("{\"v\":1,\"type\":\"program.step\",\"id\":\"web-n:6\",\"payload\":{}}");
+
+            JObject reply = JObject.Parse(transport.Sent[0]);
+            Assert.That((string)reply["payload"]["id"], Is.EqualTo("web-n:6"));
+            Assert.That((bool)reply["payload"]["ok"], Is.True);
+        }
+
+        [Test]
+        public void RegisterWaypointRenameHandler_ForwardsParsedPayloadAndHubFillsId()
+        {
+            var (hub, transport, _) = CreateHub();
+            int seenId = -1;
+            string seenName = null;
+            hub.RegisterWaypointRenameHandler((id, name) =>
+            {
+                seenId = id;
+                seenName = name;
+                return CommandResult.Success(null);
+            });
+
+            hub.Receive("{\"v\":1,\"type\":\"waypoint.rename\",\"id\":\"web-w:1\",\"payload\":{\"id\":7,\"name\":\"Home\"}}");
+
+            Assert.That(seenId, Is.EqualTo(7));
+            Assert.That(seenName, Is.EqualTo("Home"));
+
+            JObject reply = JObject.Parse(transport.Sent[0]);
+            Assert.That((string)reply["payload"]["id"], Is.EqualTo("web-w:1"), "a handler without an id inherits the envelope id");
+            Assert.That((bool)reply["payload"]["ok"], Is.True);
+        }
+
+        [Test]
+        public void RegisterWaypointMoveHandler_MissingToIndex_RepliesMalformedWithoutCallingBusiness()
+        {
+            var (hub, transport, _) = CreateHub();
+            bool called = false;
+            hub.RegisterWaypointMoveHandler((id, toIndex) =>
+            {
+                called = true;
+                return CommandResult.Success(null);
+            });
+
+            hub.Receive("{\"v\":1,\"type\":\"waypoint.move\",\"id\":\"web-w:2\",\"payload\":{\"id\":1}}");
+
+            Assert.That(called, Is.False);
+            JObject reply = JObject.Parse(transport.Sent[0]);
+            Assert.That((bool)reply["payload"]["ok"], Is.False);
+            Assert.That((string)reply["payload"]["code"], Is.EqualTo(ErrorCodes.M11MalformedMessage));
+        }
+
+        [Test]
+        public void RegisterInteractPickHandler_OptionalButton_IsNullWhenAbsent()
+        {
+            var (hub, transport, _) = CreateHub();
+            double seenX = 0d;
+            double seenY = 0d;
+            int? seenButton = -1;
+            hub.RegisterInteractPickHandler((x, y, button) =>
+            {
+                seenX = x;
+                seenY = y;
+                seenButton = button;
+                return CommandResult.Success(null);
+            });
+
+            hub.Receive("{\"v\":1,\"type\":\"interact.pick\",\"id\":\"web-p:1\",\"payload\":{\"xNdc\":0.5,\"yNdc\":-0.25}}");
+
+            Assert.That(seenX, Is.EqualTo(0.5d));
+            Assert.That(seenY, Is.EqualTo(-0.25d));
+            Assert.That(seenButton, Is.Null, "an absent button must not degrade into button 0");
+
+            hub.Receive("{\"v\":1,\"type\":\"interact.pick\",\"id\":\"web-p:2\",\"payload\":{\"xNdc\":0,\"yNdc\":0,\"button\":2}}");
+            Assert.That(seenButton, Is.EqualTo(2));
+            Assert.That(transport.Sent, Has.Count.EqualTo(2));
+        }
+
+        [TestCase(null)]
+        [TestCase("robot_link_3")]
+        public void Emit_InteractPickedFact_IsSentWithoutCommandReply(string objectId)
+        {
+            var stats = new BridgeStats();
+            var transport = new CapturingTransport();
+            var emitter = new BridgeEmitter(transport, stats, () => 0d);
+
+            BridgeCommandHandlers.EmitInteractPicked(emitter, objectId, 0.1d, -0.2d);
+
+            Assert.That(transport.Sent, Has.Count.EqualTo(1));
+            JObject fact = JObject.Parse(transport.Sent[0]);
+            Assert.That((string)fact["type"], Is.EqualTo(BridgeProtocol.InteractPickedType));
+            Assert.That((string)fact["payload"]["objectId"], Is.EqualTo(objectId));
+            Assert.That((double)fact["payload"]["xNdc"], Is.EqualTo(0.1d).Within(1e-9));
+            Assert.That(fact["id"], Is.Null, "facts carry no correlation id");
+            Assert.That(stats.Sent, Is.EqualTo(1));
+            Assert.That(stats.Dropped, Is.EqualTo(0), "a fact never triggers a command.result");
         }
 
         private static Dictionary<string, object> Payload(int n) =>

@@ -39,13 +39,17 @@ namespace RoboSim.Bridge.Generated
         public const string ErrorReportType = "error.report";
         public const string FocusDoneType = "focus.done";
         public const string FocusObjectType = "focus.object";
+        public const string InteractPickType = "interact.pick";
+        public const string InteractPickedType = "interact.picked";
         public const string JogStartType = "jog.start";
         public const string JogStopType = "jog.stop";
         public const string LogEntriesType = "log.entries";
         public const string LogQueryType = "log.query";
         public const string ProgramPauseType = "program.pause";
         public const string ProgramPlayType = "program.play";
+        public const string ProgramStepType = "program.step";
         public const string ProgramStopType = "program.stop";
+        public const string RobotLimitsType = "robot.limits";
         public const string ScenarioLoadType = "scenario.load";
         public const string ScenarioLoadedType = "scenario.loaded";
         public const string SimPauseType = "sim.pause";
@@ -58,8 +62,11 @@ namespace RoboSim.Bridge.Generated
         public const string StepJumpType = "step.jump";
         public const string TelemetryDataType = "telemetry.data";
         public const string TelemetryExportType = "telemetry.export";
+        public const string WaypointDeleteType = "waypoint.delete";
         public const string WaypointListType = "waypoint.list";
+        public const string WaypointMoveType = "waypoint.move";
         public const string WaypointRecordType = "waypoint.record";
+        public const string WaypointRenameType = "waypoint.rename";
 
         /// <summary>All legal message types (whitelist, sorted by type).</summary>
         public static readonly string[] AllTypes =
@@ -72,13 +79,17 @@ namespace RoboSim.Bridge.Generated
             "error.report",
             "focus.done",
             "focus.object",
+            "interact.pick",
+            "interact.picked",
             "jog.start",
             "jog.stop",
             "log.entries",
             "log.query",
             "program.pause",
             "program.play",
+            "program.step",
             "program.stop",
+            "robot.limits",
             "scenario.load",
             "scenario.loaded",
             "sim.pause",
@@ -91,8 +102,11 @@ namespace RoboSim.Bridge.Generated
             "step.jump",
             "telemetry.data",
             "telemetry.export",
+            "waypoint.delete",
             "waypoint.list",
+            "waypoint.move",
             "waypoint.record",
+            "waypoint.rename",
         };
 
         /// <summary>Command types that require an id and a result envelope (sorted by type).</summary>
@@ -100,10 +114,12 @@ namespace RoboSim.Bridge.Generated
         {
             "camera.set",
             "focus.object",
+            "interact.pick",
             "jog.start",
             "jog.stop",
             "program.pause",
             "program.play",
+            "program.step",
             "program.stop",
             "scenario.load",
             "sim.pause",
@@ -112,7 +128,10 @@ namespace RoboSim.Bridge.Generated
             "sim.step",
             "step.jump",
             "telemetry.export",
+            "waypoint.delete",
+            "waypoint.move",
             "waypoint.record",
+            "waypoint.rename",
         };
     }
 }

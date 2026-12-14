@@ -192,6 +192,12 @@ namespace RoboSim.Cli.Validation
         /// <summary>Parsed configuration; may be partially filled when validation failed.</summary>
         public MachineConfig Config { get; set; } = new MachineConfig();
 
+        /// <summary>
+        /// Engine model produced by <c>RobotModelLoader</c>; null when the file was rejected.
+        /// Shared with <c>sim run</c> so a file is parsed exactly once.
+        /// </summary>
+        public RoboSim.Robot.Model.Abstractions.IRobotModel? Model { get; set; }
+
         /// <summary>Findings collected while reading and validating.</summary>
         public ValidationReport Report { get; } = new ValidationReport();
 

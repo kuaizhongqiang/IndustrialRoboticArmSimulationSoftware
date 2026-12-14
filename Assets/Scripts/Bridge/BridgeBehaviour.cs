@@ -1,7 +1,10 @@
+using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using RoboSim.Bridge.Generated;
 using RoboSim.Bridge.WebGL;
+using RoboSim.Core.Diagnostics;
 
 namespace RoboSim.Bridge
 {
@@ -26,6 +29,12 @@ namespace RoboSim.Bridge
         private BridgeStats _stats;
         private BridgeHub _hub;
         private BridgeEmitter _emitter;
+        private IBridgeTransport _transport;
+        private Func<int, RobotLimitsPayload?> _robotLimitsProvider;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private bool _bridgeMissingReported;
+#endif
 
         /// <summary>Hub used by higher layers to register command handlers.</summary>
         public BridgeHub Hub
@@ -58,6 +67,72 @@ namespace RoboSim.Bridge
         }
 
         /// <summary>
+        /// Robot instance id carried by <c>robot.limits</c>; <c>-1</c> until the composition root sets it
+        /// (the bridge never invents an id — AR-10).
+        /// </summary>
+        public int RobotId { get; private set; } = -1;
+
+        /// <summary>Sets the robot instance id reported by <c>robot.limits</c>.</summary>
+        /// <param name="robotId">Robot instance id from the scenario load (0-based registry id).</param>
+        public void SetRobotId(int robotId)
+        {
+            RobotId = robotId;
+        }
+
+        /// <summary>
+        /// Installs the supplier of <c>robot.limits</c>. The bridge is L2 and must not read robot
+        /// configuration itself (M11 §6.1 / AR-10), so the composition root reads the model (for example
+        /// through <c>App.Bootstrap.RobotLimitsFactory.FromModel</c>) and hands the payload over here.
+        /// </summary>
+        /// <param name="provider">Supplier receiving the robot id; <c>null</c> removes the provider.</param>
+        public void SetRobotLimitsProvider(Func<int, RobotLimitsPayload?> provider)
+        {
+            _robotLimitsProvider = provider;
+        }
+
+        /// <summary>
+        /// Emits <c>robot.limits</c> once (contract note: after <c>boot.ready</c> and after every
+        /// <c>scenario.loaded</c>). Silently does nothing when no provider is installed, when the robot id is
+        /// still unknown, or when the provider has no payload for that id — a missing limits table must not
+        /// spam the log.
+        /// </summary>
+        public void PublishRobotLimits()
+        {
+            Func<int, RobotLimitsPayload?> provider = _robotLimitsProvider;
+            if (provider == null || RobotId < 0)
+            {
+                return;
+            }
+
+            RobotLimitsPayload? payload = provider(RobotId);
+            if (!payload.HasValue)
+            {
+                return;
+            }
+
+            EnsureInitialized();
+            payload.Value.EmitTo(_emitter);
+        }
+
+        /// <summary>
+        /// Replaces the downstream transport and rebuilds the emitter on the same counters. Used by
+        /// non-WebGL hosts (CLI / standalone) and by tests; a WebGL player keeps the jslib transport.
+        /// </summary>
+        /// <param name="transport">Transport to use; must not be null.</param>
+        public void SetTransport(IBridgeTransport transport)
+        {
+            if (transport == null)
+            {
+                throw new ArgumentNullException(nameof(transport));
+            }
+
+            EnsureInitialized();
+            _transport = transport;
+            _emitter = new BridgeEmitter(_transport, _stats);
+            _hub.AttachEmitter(_emitter);
+        }
+
+        /// <summary>
         /// The single inbound entry point of the bridge; everything else is dispatched by <c>type</c>.
         /// </summary>
         /// <param name="json">Raw envelope JSON produced by the page host.</param>
@@ -85,18 +160,52 @@ namespace RoboSim.Bridge
 
         private void Start()
         {
+            EnsureInitialized();
+            VerifyPageHost();
+
             _emitter.EmitImmediate(BridgeProtocol.BridgeHelloType, new Dictionary<string, object>
             {
                 { "protocol", BridgeProtocol.ProtocolVersion },
                 { "buildId", _buildId },
                 { "capabilities", BridgeProtocol.AllTypes },
             });
+
+            // The contract wants robot.limits right after the page is declared ready. The bridge does not own
+            // "ready" (boot.ready is emitted by the App layer once the scenario is live), so it publishes here
+            // and the composition root calls PublishRobotLimits() again after boot.ready / scenario.loaded.
+            // Without an injected provider this is a silent no-op.
+            PublishRobotLimits();
         }
 
         private void Update()
         {
             // Sends only envelopes whose merge window elapsed; no per-frame unconditional emission.
             _emitter.FlushDue();
+        }
+
+        /// <summary>
+        /// M11 §5 startup self-check. A missing page host in a WebGL player build is a build-configuration
+        /// error (ERR-M11-002), so it is logged once and the handshake gate is switched on: nothing can be
+        /// trusted to arrive from the page until a hello / boot.ready shows up. Other platforms run with
+        /// <see cref="NullBridgeTransport"/>, which is a normal state and must not report a fatal.
+        /// The handshake itself is completed by the hub (see <see cref="BridgeHub"/>): inbound
+        /// <c>bridge.hello</c> / <c>boot.ready</c> call <see cref="BridgeHub.MarkHandshakeComplete"/>.
+        /// </summary>
+        private void VerifyPageHost()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (_bridgeMissingReported || (_transport != null && _transport.IsAttached))
+            {
+                return;
+            }
+
+            _bridgeMissingReported = true;
+            _hub.EnforceHandshake = true;
+            Debug.LogError(
+                "[" + ErrorCodes.M11BridgeMissing + "] Page host window.__roboBridge is missing in this WebGL build: " +
+                "RoboBridge.jslib is not linked or the page did not install the host. Commands are gated until " +
+                "a handshake arrives; downstream messages are dropped.");
+#endif
         }
 
         private void EnsureInitialized()
@@ -108,7 +217,8 @@ namespace RoboSim.Bridge
 
             _stats = new BridgeStats();
             _hub = new BridgeHub(_stats);
-            _emitter = new BridgeEmitter(WebGLBridgeTransport.Create(), _stats);
+            _transport = WebGLBridgeTransport.Create();
+            _emitter = new BridgeEmitter(_transport, _stats);
             _hub.AttachEmitter(_emitter);
         }
     }

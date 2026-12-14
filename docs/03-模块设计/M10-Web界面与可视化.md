@@ -1,9 +1,9 @@
 # M10 Web 界面与可视化
 
 > 文档编号：DOC-MOD-010
-> 版本：v0.3
+> 版本：v0.5
 > 状态：正式（M10 唯一有效设计）
-> 最后更新：2026-12-11
+> 最后更新：2026-12-14
 > 所属层：L1 表现层
 > 需求：[FR-M10-01 ～ FR-M10-09](../01-需求/需求规格说明.md)
 > 上游：[总体架构设计](../02-架构/总体架构设计.md)、[M11 桥接与契约](M11-桥接与契约.md)
@@ -99,6 +99,7 @@ export interface SessionState {
 - 画布占主区，宽度自适应；右栏固定 360 px（窄屏折叠为抽屉）。
 - 底栏高度 48 px，始终可见；导出与桥统计放右侧，避免误触。
 - 示教面板是**抽屉**而不是常驻：点动需要大面积按钮，常驻会挤压画布。
+- 控制栏中的「时间缩放」**本期裁剪**（FR-M9-04 与 FR-M10-04 控件随需求裁剪，见 [需求规格说明](../01-需求/需求规格说明.md) §6）；`sim.timeScale` 消息保留未启用，底栏不渲染该控件。
 
 ---
 
@@ -112,7 +113,7 @@ export interface SessionState {
 | 相机 | 轨道参数（yaw / pitch / distance / target）由前端计算，经 `camera.set` 下发 |
 | 滚轮 | 指针位于画布内时 `preventDefault()` 缩放，画布外不拦截页面滚动 |
 | 拖拽 | 左键旋转、中键/空格+左键平移；拖出画布后仍保持捕获直到 `pointerup` |
-| 拾取 | 点击 → `interact.pick`（归一化坐标）→ 引擎射线 → 回报对象 id |
+| 拾取 | 点击 → `interact.pick`（归一化坐标 `xNdc`/`yNdc`）→ 引擎射线 → `interact.picked` 回报 `objectId`（为空表示未命中） |
 | 失焦 | `blur` / 标签页隐藏时自动暂停（`document.visibilitychange`），避免后台大量补帧 |
 
 **为什么相机参数在前端**：视角是"看的人"的意图，属于表现层状态；放在引擎会让"刷新页面后视角丢失"成为默认行为。
@@ -130,6 +131,8 @@ export interface SessionState {
 
 **刷新策略**：引擎上行最多 20 Hz（≥50 ms 合并）；面板自身再按配置降频渲染。**禁止**让引擎每帧上行。
 
+**限位来源**：`robot.limits` 事实消息（**不**从 `state.snapshot` 取，避免「快照缺失 → 限位也丢」）。角度占用比按 `minDeg` / `maxDeg` **分方向**计算，非对称轴不得压扁成单值（否则 IRB1200 J2 负侧只报 77%、IRB2600 J2 正侧只报 61%）；周期轴（`maxDeg − minDeg > 360`）不画角度条；`ratedTorqueNm` 缺失的轴不画力矩条并显示 `—`。收到的表若 `robotId` 与快照不一致则整份丢弃（换机型后的旧表）；表丢失时保持上一份并标记「停更」。
+
 数值格式统一走 `formatNumber(value, digits)`，内部 `toFixed` 后补零对齐，避免表格抖动。
 
 ---
@@ -142,7 +145,7 @@ export interface SessionState {
 | 暂停 | `sim.pause` | 幂等期望值，`boot.ready` 后重放 |
 | 单步 | `sim.step` | 每次一个固定步长；连点合并为队列 |
 | 复位 | `sim.reset` | 需二次确认（会丢弃当前程序进度） |
-| 时间缩放 | `sim.timeScale` | 0.1×–1.0×，滑杆 + 数值输入 |
+| 时间缩放 | `sim.timeScale` | **本期裁剪**（FR-M9-04 与 FR-M10-04 控件随需求裁剪，见 [需求规格说明](../01-需求/需求规格说明.md) §6）；消息保留未启用，不渲染控件 |
 
 **交互纪律**：
 
@@ -159,8 +162,8 @@ export interface SessionState {
 | --- | --- |
 | 关节/笛卡儿点动 | 按住即动（`jog.start` → 松开 `jog.stop`），松开必须可靠触发（`pointerup` + `pointercancel` + `blur` 三重兜底） |
 | 速度档位 | 1% / 10% / 50% / 100%，切换立即生效 |
-| 点位列表 | 记录当前位形、重命名、删除、上移下移 |
-| 程序列表 | 选择程序、回放/暂停/停止、单步 |
+| 点位列表 | 记录当前位形（`waypoint.record`）、重命名（`waypoint.rename`）、删除（`waypoint.delete`）、上移下移（`waypoint.move`）；编辑结果由引擎持久化并回 `waypoint.list` |
+| 程序列表 | 选择程序、回放 `program.play` / 暂停 `program.pause` / 停止 `program.stop`、单步 `program.step`（指令级单步，区别于 `sim.step` 的仿真步） |
 | 保存/加载 | 下载 `.roboprogram`（Blob）与文件选择器导入 |
 
 **要点**：点动是唯一的"持续命令"，必须实现**松开即停**的兜底路径，否则失焦会导致机器人一直动——这是安全项，不是体验项。
@@ -293,3 +296,5 @@ export interface CommandResult {
 | v0.1 | 2026-12-08 | 初版：UGUI + TextMeshPro 的引擎内界面设计 | — |
 | v0.2 | 2026-12-08 | 整篇重写：界面移出引擎，改为 Vite + TypeScript 零依赖 Web 前端；新增状态模型、加载降级、键盘可达、设计令牌；原 UGUI 面板与告警实现作废 | — |
 | v0.3 | 2026-12-11 | 标记为 M10 唯一正式版；补 FR-M10-09 归属说明（命令超时 / 就绪判据 / 桥统计）；需求与追溯矩阵同步 | 复核 |
+| v0.4 | 2026-12-14 | 时间缩放按需求裁剪（§3 控制栏、§6 表格）；§4 拾取改用 `interact.pick`/`interact.picked`；§7 点位编辑与程序单步对应到 `waypoint.*`/`program.step` | — |
+| v0.5 | 2026-12-14 | §5 注明限位来源为 `robot.limits` 事实消息：角度条按 `minDeg`/`maxDeg` 分方向（非对称不压扁）、周期轴不画角度条、`ratedTorqueNm` 缺失不画力矩条、`robotId` 不符的表丢弃 | — |

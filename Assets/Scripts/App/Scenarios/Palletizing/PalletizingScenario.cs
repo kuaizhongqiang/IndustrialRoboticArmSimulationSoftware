@@ -13,8 +13,9 @@ namespace RoboSim.App.Scenarios.Palletizing
     /// <summary>
     /// Palletizing demo (FR-M7-03): 27 boxes, serpentine order, layer height 200 mm. Each grasp
     /// attaches the next configured box, each release places it and closes one cycle; J2/J3 torque
-    /// peaks are recorded. Rated torque is not configured for the current IRB 2600 variant, so the
-    /// peak is recorded without a pass/fail judgement (Q-12).
+    /// peaks are recorded and, since the robot configs now carry <c>rated_torque_nm</c> (issue #59),
+    /// <see cref="ScenarioBase.TorqueRatio"/> is compared with it: 80% raises a warning, 100% an
+    /// overload flag. One-sided wrist data is still limited: see the J1 note in the data dictionary.
     /// </summary>
     public sealed class PalletizingScenario : ScenarioBase
     {

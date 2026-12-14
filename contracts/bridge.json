@@ -12,7 +12,10 @@
     "ERR-M10-001",
     "ERR-M9-001",
     "ERR-M8-001",
-    "ERR-M8-002"
+    "ERR-M8-002",
+    "bridge.no_handler",
+    "bridge.handler_exception",
+    "bridge.handshake_required"
   ],
   "degradation": {
     "pageHostMissing": { "behavior": "warnOnceAndDrop", "throws": false },
@@ -65,6 +68,12 @@
       "id": "int",
       "name": "string",
       "jointsDeg": "double[6]"
+    },
+    "JointLimitItem": {
+      "index": "int",
+      "minDeg": "double",
+      "maxDeg": "double",
+      "ratedTorqueNm": "double?"
     }
   },
   "messages": [
@@ -121,7 +130,7 @@
       "type": "sim.timeScale", "dir": "upstream", "kind": "idempotent", "channel": "web",
       "payload": { "scale": "double" }, "frequencyLimit": "50ms", "producer": "web", "consumer": "engine",
       "onLost": "scaleNotApplied", "sinceVersion": 1, "permission": "control",
-      "note": "FR-M9-04/FR-M10-04 时间缩放已裁剪；消息保留但 Web UI 不暴露控件，见 issue #74"
+      "note": "FR-M9-04 本期裁剪，消息保留未启用"
     },
     {
       "type": "camera.set", "dir": "upstream", "kind": "command", "channel": "web",
@@ -141,6 +150,19 @@
       "payload": { "objectId": "string", "ok": "bool" }, "frequencyLimit": null,
       "producer": "engine", "consumer": "web", "onLost": "noFeedback",
       "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "interact.pick", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "xNdc": "double", "yNdc": "double", "button?": "int" },
+      "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "pickIgnored", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "interact.picked", "dir": "downstream", "kind": "fact", "channel": "web",
+      "payload": { "objectId?": "string", "xNdc": "double", "yNdc": "double" },
+      "frequencyLimit": null, "producer": "engine", "consumer": "web",
+      "onLost": "noPickFeedback", "sinceVersion": 1, "permission": "read"
     },
     {
       "type": "jog.start", "dir": "upstream", "kind": "command", "channel": "web",
@@ -177,9 +199,36 @@
       "requiresId": true, "resultType": "command.result"
     },
     {
+      "type": "program.step", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": {}, "frequencyLimit": null, "producer": "web", "consumer": "engine",
+      "onLost": "noStep", "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
       "type": "waypoint.record", "dir": "upstream", "kind": "command", "channel": "web",
       "payload": { "name?": "string" }, "frequencyLimit": null,
       "producer": "web", "consumer": "engine", "onLost": "recordFailed",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "waypoint.rename", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "id": "int", "name": "string" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "renameFailed",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "waypoint.delete", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "id": "int" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "deleteFailed",
+      "sinceVersion": 1, "permission": "control",
+      "requiresId": true, "resultType": "command.result"
+    },
+    {
+      "type": "waypoint.move", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "id": "int", "toIndex": "int" }, "frequencyLimit": null,
+      "producer": "web", "consumer": "engine", "onLost": "orderUnchanged",
       "sinceVersion": 1, "permission": "control",
       "requiresId": true, "resultType": "command.result"
     },
@@ -201,6 +250,13 @@
       "payload": { "scenarioId": "string", "robotId": "int" }, "frequencyLimit": null,
       "producer": "engine", "consumer": "web|cli", "onLost": "scenarioNameStale",
       "sinceVersion": 1, "permission": "read"
+    },
+    {
+      "type": "robot.limits", "dir": "downstream", "kind": "fact", "channel": "both",
+      "payload": { "robotId": "int", "joints": "JointLimitItem[]" },
+      "frequencyLimit": null, "producer": "engine", "consumer": "web|cli",
+      "onLost": "limitsStale", "sinceVersion": 1, "permission": "read",
+      "note": "ratedTorqueNm 仅 >0 合法，未配置必须省略该字段（写 0 会被消费端判成已配置，导致该轴显示 0% 且永不告警）；periodic 由 maxDeg - minDeg > 360 派生，不发 is_periodic（避免第二真源）；非法条目由消费端丢弃并 warn，引擎不回执；推送时机 boot.ready 后首次 + scenario.loaded 后各一次；不含速度限位"
     },
     {
       "type": "telemetry.export", "dir": "upstream", "kind": "command", "channel": "web",

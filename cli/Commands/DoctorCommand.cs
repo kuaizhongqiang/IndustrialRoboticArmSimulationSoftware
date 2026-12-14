@@ -51,13 +51,45 @@ namespace RoboSim.Cli.Commands
                 },
                 ["core"] = new JsonObject
                 {
-                    ["referenced"] = false,
+                    ["referenced"] = true,
+                    ["assembly"] = "RoboSim.Core（cli/Core/RoboSim.Core.csproj ← Assets/Scripts/Core/**）",
                     ["sourcesPresent"] = coreFiles > 0,
                     ["sourceFileCount"] = coreFiles,
                     ["noEngineReferences"] = coreNoEngine,
-                    ["note"] = "CLI 不引用 RoboSim.Core 程序集（Core 无 csproj，且 sim run 的算法复用待 issue #75）；"
-                               + "model validate 为 System.Text.Json 最小实现。",
-                    ["deltaTimeSeconds"] = 1.0 / 240.0,
+                    ["note"] = "CLI 直接编译并引用同一份 Core 源码（asmdef noEngineReferences: true，零引擎引用）；"
+                               + "model validate 与 sim run 使用同一 RobotModelLoader、运动学与动力学实现（issue #75 选项 B）。",
+                    ["deltaTimeSeconds"] = RoboSim.Core.SimConstants.DeltaTime,
+                },
+                ["algorithms"] = new JsonObject
+                {
+                    ["modelLoader"] = new JsonObject
+                    {
+                        ["reused"] = true,
+                        ["type"] = "RoboSim.Robot.Model.RobotModelLoader（ERR-M1-* 与引擎一致）",
+                    },
+                    ["kinematics"] = new JsonObject
+                    {
+                        ["reused"] = true,
+                        ["type"] = "RoboSim.Robot.Kinematics.AnalyticKinematicsSolver",
+                        ["forward"] = true,
+                        ["inverse"] = true,
+                    },
+                    ["dynamics"] = new JsonObject
+                    {
+                        ["reused"] = true,
+                        ["type"] = "RoboSim.Robot.Dynamics.InverseDynamicsSolver（RNEA）",
+                    },
+                    ["telemetry"] = new JsonObject
+                    {
+                        ["reused"] = true,
+                        ["type"] = "RoboSim.Telemetry.Implementation.CsvExporter",
+                        ["csvColumns"] = 30,
+                    },
+                    ["collisionQuery"] = new JsonObject
+                    {
+                        ["enabled"] = false,
+                        ["notice"] = SimCommand.CollisionQueryNotice,
+                    },
                 },
                 ["data"] = new JsonObject
                 {
@@ -84,9 +116,10 @@ namespace RoboSim.Cli.Commands
                 },
                 ["limitations"] = new JsonArray
                 {
-                    "sim run / sim replay / report 待 issue #75 拍板（算法复用 vs Core 剥离 Unity 依赖）。",
-                    "碰撞几何使用 Core 解析几何而非 Unity Collider，结论可能与引擎存在差异（M12 §2）。",
+                    "sim replay / report 本期未实现（M12 §2 词表保留，调用返回 exit 1）；sim run 已可用。",
+                    SimCommand.CollisionQueryNotice,
                     "Prefab 与配置一致性（ERR-M1-007）需要 Unity 资产，CLI 不校验。",
+                    "模型校验报错为首次失败（RobotModelLoader 遇错即返回），不再逐项收集全部 finding。",
                 },
             };
 
@@ -128,11 +161,19 @@ namespace RoboSim.Cli.Commands
 
             JsonObject core = (JsonObject)report["core"]!;
             output.Section("Core");
-            output.Human("  程序集引用  否（issue #75 待拍板）");
+            output.Human("  程序集引用  RoboSim.Core（cli/Core 编译 Assets/Scripts/Core/**）");
             output.Human("  源码        " + ((bool)core["sourcesPresent"]! ? "存在" : "缺失"));
             output.Human("  .cs 文件数  " + core["sourceFileCount"]);
             output.Human("  noEngineReferences " + ((bool)core["noEngineReferences"]! ? "true" : "false"));
             output.Human("  Δt          1/240 s（SimConstants.StepsPerSecond = 240）");
+
+            JsonObject algorithms = (JsonObject)report["algorithms"]!;
+            output.Section("算法复用");
+            output.Human("  模型加载    RobotModelLoader（ERR-M1-* 与引擎一致）");
+            output.Human("  运动学      AnalyticKinematicsSolver（FK / 解析 IK 可用）");
+            output.Human("  动力学      InverseDynamicsSolver（RNEA）");
+            output.Human("  遥测导出    CsvExporter（30 列，与引擎同格式）");
+            output.Human("  碰撞查询    未启用 — " + SimCommand.CollisionQueryNotice);
 
             JsonObject data = (JsonObject)report["data"]!;
             output.Section("数据目录");

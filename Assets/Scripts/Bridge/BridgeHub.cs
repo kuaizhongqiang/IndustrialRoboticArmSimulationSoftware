@@ -18,6 +18,9 @@ namespace RoboSim.Bridge
         /// <summary>Stable code returned when a handler throws.</summary>
         public const string HandlerExceptionCode = "bridge.handler_exception";
 
+        /// <summary>Stable code returned when a command arrives before the handshake completed (M11 §5).</summary>
+        public const string HandshakeRequiredCode = "bridge.handshake_required";
+
         private readonly Dictionary<string, Action<BridgeEnvelope>> _handlers =
             new Dictionary<string, Action<BridgeEnvelope>>(StringComparer.Ordinal);
 
@@ -42,6 +45,26 @@ namespace RoboSim.Bridge
 
         /// <summary>Emitter used for automatic command replies; may be null in CLI-only contexts.</summary>
         public IBridgeEmitter Emitter { get; private set; }
+
+        /// <summary>
+        /// Opt-in handshake gate (M11 §5). When <c>true</c>, commands received before
+        /// <see cref="MarkHandshakeComplete"/> are dropped, counted and answered with
+        /// <see cref="HandshakeRequiredCode"/> instead of running their handler.
+        /// Defaults to <c>false</c> so callers that never handshake keep the M11 §2 behaviour.
+        /// </summary>
+        public bool EnforceHandshake { get; set; }
+
+        /// <summary>Whether the session handshake completed for this hub.</summary>
+        public bool HandshakeCompleted { get; private set; }
+
+        /// <summary>
+        /// Marks the session as handshaken, so commands pass the gate from now on.
+        /// <c>bridge.hello</c> / <c>boot.ready</c> also mark it automatically while the gate is on.
+        /// </summary>
+        public void MarkHandshakeComplete()
+        {
+            HandshakeCompleted = true;
+        }
 
         /// <summary>Attaches the emitter used to return <c>command.result</c>.</summary>
         /// <param name="emitter">Emitter instance.</param>
@@ -96,6 +119,19 @@ namespace RoboSim.Bridge
                 return;
             }
 
+            NoteHandshake(envelope);
+
+            if (envelope.IsCommand && EnforceHandshake && !HandshakeCompleted)
+            {
+                // M11 §5: commands before the handshake are dropped, counted and answered, never executed.
+                Stats.AddDropped();
+                EmitReplyOrCountUnattached(CommandResult.Failure(
+                    envelope.Id,
+                    HandshakeRequiredCode,
+                    "Command dropped: handshake not completed (M11 §5)."));
+                return;
+            }
+
             Result<CommandResult> outcome = Dispatch(envelope);
 
             if (!envelope.IsCommand)
@@ -120,13 +156,7 @@ namespace RoboSim.Bridge
                 return;
             }
 
-            Emitter.EmitImmediate(BridgeProtocol.CommandResultType, new Dictionary<string, object>
-            {
-                { "id", reply.Id },
-                { "ok", reply.Ok },
-                { "code", reply.Code },
-                { "message", reply.Message },
-            });
+            EmitReply(reply);
         }
 
         /// <inheritdoc/>
@@ -168,6 +198,47 @@ namespace RoboSim.Bridge
             }
 
             return Result<CommandResult>.Fail(NoHandlerCode, "No handler registered for type '" + envelope.Type + "'.");
+        }
+
+        /// <summary>
+        /// Auto-completes the session handshake on the two handshake-carrying types. These are facts /
+        /// handshakes, never commands, so they stay unaffected by the gate itself (M11 §5).
+        /// </summary>
+        /// <param name="envelope">Accepted envelope.</param>
+        private void NoteHandshake(BridgeEnvelope envelope)
+        {
+            if (!EnforceHandshake || HandshakeCompleted)
+            {
+                return;
+            }
+
+            if (string.Equals(envelope.Type, BridgeProtocol.BridgeHelloType, StringComparison.Ordinal) ||
+                string.Equals(envelope.Type, BridgeProtocol.BootReadyType, StringComparison.Ordinal))
+            {
+                MarkHandshakeComplete();
+            }
+        }
+
+        private void EmitReplyOrCountUnattached(CommandResult reply)
+        {
+            if (Emitter == null)
+            {
+                Stats.AddUnattached();
+                return;
+            }
+
+            EmitReply(reply);
+        }
+
+        private void EmitReply(CommandResult reply)
+        {
+            Emitter.EmitImmediate(BridgeProtocol.CommandResultType, new Dictionary<string, object>
+            {
+                { "id", reply.Id },
+                { "ok", reply.Ok },
+                { "code", reply.Code },
+                { "message", reply.Message },
+            });
         }
 
         private static void ValidateType(string type)

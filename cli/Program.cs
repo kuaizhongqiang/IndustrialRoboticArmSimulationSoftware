@@ -17,7 +17,9 @@ namespace RoboSim.Cli
         {
             try
             {
-                Console.OutputEncoding = Encoding.UTF8;
+                // No BOM: --ndjson consumers (M12 §4.1) must be able to JSON.parse line 1 as-is.
+                Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+                Console.InputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             }
             catch (Exception)
             {
@@ -89,7 +91,7 @@ namespace RoboSim.Cli
                     return ProgramCommand.Run(parsed.Positionals, parsed, output);
 
                 case "sim":
-                    return PendingCommands.RunSim(parsed.Positionals, parsed, output);
+                    return SimCommand.Run(parsed.Positionals, parsed, output);
 
                 case "report":
                     return PendingCommands.RunReport(parsed, output);
