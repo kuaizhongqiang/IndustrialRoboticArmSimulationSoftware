@@ -1,4 +1,6 @@
 // Bridge transport for WebGL builds.
+// Location is fixed by M11 §1: Assets/Plugins/WebGL/*.jslib is the only jslib location; do not move it
+// back under Assets/Scripts (a second copy would bind twice and the build would fail to link).
 // C# -> JS : RoboBridgeSend / RoboBridgeHasHost via [DllImport("__Internal")] (WebGLBridgeTransport.cs).
 // JS -> C# : unityInstance.SendMessage('Bridge', 'OnBridgeMessage', json) from the page host
 //            window.__roboBridge (names locked by docs/03-模块设计/M11-桥接与契约.md §1).

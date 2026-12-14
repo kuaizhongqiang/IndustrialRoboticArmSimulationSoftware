@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: B35M4XylVy89LCPHkFkTmlbuRDbjFbOujJRrsq68EHUa7bIznBpij70=
+guid: 9f4c2d7e61a84b0c93e5f8d1a6c4b720
 PluginImporter:
   externalObjects: {}
   serializedVersion: 2
@@ -23,17 +23,7 @@ PluginImporter:
       settings:
         DefaultValueInitialized: true
   - first:
-      PlayableAds: PlayableAds
-    second:
-      enabled: 1
-      settings: {}
-  - first:
       WebGL: WebGL
-    second:
-      enabled: 1
-      settings: {}
-  - first:
-      WeixinMiniGame: WeixinMiniGame
     second:
       enabled: 1
       settings: {}
