@@ -24,6 +24,17 @@
 | 替代 | 项目使用 Tuanjie 自带旧版 Input（`cn.tuanjie.codely.bridge` 提供接入）；`docs/05-工程/工程结构与编码规范.md` 未硬依赖 InputSystem |
 | 结论 | **未安装 InputSystem，MS0 不需要它**。若后续 M10 需要新输入系统，需单独走依赖引入流程并更新 `AGENTS.md` 第 9 节。此项保留 Q-06 待确认，不在 MS0 阻断。 |
 
+**后续更新（2026-12-14，Q-06 关闭）**：已按用户决定引入新输入系统，上表为 MS0 当时的历史实测，不作废。
+
+| 项 | 现状 |
+| --- | --- |
+| 直接声明 | `Packages/manifest.json` 含 `com.unity.inputsystem: 1.14.4-t1`（depth 0，直接依赖）；`packages-lock.json` 同步 |
+| 后端设置 | `ProjectSettings.asset` 的 `activeInputHandler: 2`（Both，新旧并行） |
+| 代码影响 | **零改动**：`Assets/Scripts/**` 无 `Input.GetKey/GetAxis/GetMouseButton` 调用，也无 `UnityEngine.InputSystem` 调用。按 AR-15 业务界面已移出引擎，M10 的相机与快捷键在 Web 侧用原生 `pointer`/`keyboard` 事件实现（M10 §11.3） |
+| 第三方插件 | `Assets/Plugin/HighlightPlus/Runtime/Scripts/InputProxy.cs` 自带 `#if ENABLE_INPUT_SYSTEM` 分支，切换后自动走新 API，无需干预 |
+| 编译 | 切换后 `refresh_unity` + `read_console(error)` = 0 条 |
+| 结论 | Q-06 关闭。保留 `Both` 是为了不破坏任何仍用旧 Input 的第三方资源；若后续确认无旧 API 依赖，可收窄为 `Input System Package (New)` |
+
 ## 3. 测试框架
 
 - `com.unity.test-framework 1.1.33` 已安装。
@@ -37,3 +48,4 @@
 | 版本 | 日期 | 变更内容 |
 | --- | --- | --- |
 | v0.1 | 2026-12-11 | 记录 Newtonsoft 可用性实测与 InputSystem 缺失结论 |
+| v0.2 | 2026-12-14 | 补 Q-06 后续更新：InputSystem 1.14.4-t1 已引入（activeInputHandler=Both），代码零改动，编译 0 error；Q-06 关闭 |
