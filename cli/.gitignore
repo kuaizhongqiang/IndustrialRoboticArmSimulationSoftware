@@ -1,0 +1,9 @@
+# The repository root .gitignore ignores *.csproj / *.sln globally (Unity regenerates them).
+# This CLI is a hand-written .NET project, so its project file must be tracked again.
+!*.csproj
+
+# Build output of this project only.
+bin/
+obj/
+*.user
+*.suo
