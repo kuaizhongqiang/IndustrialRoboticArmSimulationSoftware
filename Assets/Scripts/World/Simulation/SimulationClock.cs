@@ -10,7 +10,8 @@ namespace RoboSim.World.Simulation
     public sealed class SimulationClock : ISimulationClock
     {
         private readonly ILogSink _log;
-        private Action<double> _stepCallback;
+        private readonly System.Collections.Generic.List<Action<double>> _listeners =
+            new System.Collections.Generic.List<Action<double>>();
         private SimulationState _state = SimulationState.Stopped;
         private long _frameIndex;
         private double _accumulator;
@@ -36,7 +37,29 @@ namespace RoboSim.World.Simulation
         public double TimeScale => _timeScale;
 
         /// <inheritdoc/>
-        public void SetStepCallback(Action<double> callback) => _stepCallback = callback;
+        public void SetStepCallback(Action<double> callback)
+        {
+            _listeners.Clear();
+            if (callback != null)
+            {
+                _listeners.Add(callback);
+            }
+        }
+
+        /// <inheritdoc/>
+        public void AddStepListener(Action<double> listener)
+        {
+            if (listener == null)
+            {
+                throw new ArgumentNullException(nameof(listener));
+            }
+
+            _listeners.Add(listener);
+        }
+
+        /// <inheritdoc/>
+        public bool RemoveStepListener(Action<double> listener) =>
+            listener != null && _listeners.Remove(listener);
 
         /// <inheritdoc/>
         public void Start()
@@ -136,7 +159,10 @@ namespace RoboSim.World.Simulation
         private void ExecuteOneStep()
         {
             _frameIndex++;
-            _stepCallback?.Invoke(SimConstants.DeltaTime);
+            for (int index = 0; index < _listeners.Count; index++)
+            {
+                _listeners[index](SimConstants.DeltaTime);
+            }
         }
     }
 }

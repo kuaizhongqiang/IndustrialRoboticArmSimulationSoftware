@@ -14,7 +14,7 @@
 | 平台 | 浏览器 WebGL 2.0 为主；Electron 桌面外壳次之（复用同一份 `web/dist`） |
 | CLI | 内核 CLI（复用 `Robo.Core` 无头仿真）+ 本地控制通道（Editor / Standalone） |
 | 版本库 | Git，主分支 `main` |
-| 手册版本 | v1.3（2026-12-08） |
+| 手册版本 | v1.4（2026-12-14） |
 
 ---
 
@@ -212,7 +212,7 @@ git switch main && git pull
 5. 禁止魔法数字：阈值集中在 `SimConstants` / `Tolerances`，并注明来源。
 6. 每个 `public` 成员写 XML 注释（`<summary>`、`<param>`、`<returns>`、单位）。
 7. 日志分级与模块前缀（`[M02]`），热路径禁止字符串拼接日志。
-8. 中文文案只在 Web（`web/src/config/strings.ts`）；引擎不承载业务文案。若调试叠层出现方块，才按 TMP 字体回退排查。
+8. 中文文案只在 Web（界面文案在各 `web/src/views/*.ts`，常量与码表在 `web/src/config/app.ts`）；引擎不承载业务文案。若调试叠层出现方块，才按 TMP 字体回退排查。
 9. 新增第三方依赖必须先确认（登记到 `docs/07-参考/参考资料与待确认事项.md` 待确认事项，未答复前不得静默引入）。
 
 ## 7. 测试与验收
@@ -222,9 +222,10 @@ git switch main && git pull
 - 动力学验证必须用**两连杆解析解**做基准；逆解必须做正解回代（位置误差 ≤ 1e-9 m 级）。
 - 确定性验证：同输入两次运行 CSV 哈希一致；30/60/120 FPS 下轨迹一致；单步与连续运行结果一致。
 - 性能门槛：单子步 ≤ 4 ms，单帧仿真 ≤ 8 ms，FK ≤ 1 μs，IK ≤ 10 μs，RNEA ≤ 20 μs。
-- Web 端：Vitest 覆盖状态机、格式化与命令超时；Playwright 覆盖"加载 → 就绪 → 单步 → 导出"主路径。
+- Web 端：Vitest 覆盖状态机、格式化与命令超时（已落地）；Playwright 覆盖"加载 → 就绪 → 单步 → 导出"主路径（**待 WebGL 构建产物就绪后启用**；在此之前该主路径由 EditMode 集成用例 IT-01 承担）。
+- 文档门禁：`node Tools/check-links.mjs`（相对链接 + `#anchor`，断链退出码 1）。
 - 契约门禁：`Tools/verify-contract.mjs` 必须在本地与 CI 通过（C#/TS 生成物与 `contracts/bridge.json` 一致）。
-- 跨端一致：CLI 与界面导出同一工况的 CSV 必须逐位一致（FR-M12-06）。
+- 跨端一致：CLI 与界面导出同一工况的 CSV 必须逐位一致（FR-M12-03；幂等缓存为 FR-M12-06）。
 - 判定细节与验收用例见 `docs/05-工程/测试与验收策略.md`。
 
 ## 8. 明确禁止

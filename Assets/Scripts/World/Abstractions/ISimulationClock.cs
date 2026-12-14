@@ -43,7 +43,18 @@ namespace RoboSim.World.Simulation.Abstractions
         /// <summary>Advances by real elapsed time.</summary>
         /// <param name="realDeltaTime">Real elapsed seconds since last frame.</param>
         void Tick(double realDeltaTime);
-        /// <summary>Registers the callback invoked once per fixed step.</summary>
+        /// <summary>Registers the callback invoked once per fixed step, replacing any existing callback.</summary>
         void SetStepCallback(Action<double> callback);
+        /// <summary>
+        /// Appends a step listener invoked once per fixed step, in registration order after the
+        /// existing listeners. The scheduler registers motion/collision/dynamics first and the
+        /// telemetry sink second, which is the AR-09 phase order.
+        /// </summary>
+        /// <param name="listener">Listener receiving the fixed step duration.</param>
+        void AddStepListener(Action<double> listener);
+        /// <summary>Removes a listener previously passed to <see cref="AddStepListener"/>.</summary>
+        /// <param name="listener">Listener to remove.</param>
+        /// <returns>True when the listener was registered.</returns>
+        bool RemoveStepListener(Action<double> listener);
     }
 }
