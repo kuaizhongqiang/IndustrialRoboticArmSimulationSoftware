@@ -24,6 +24,11 @@ namespace RoboSim.App.Bootstrap
         /// <summary>Command queue.</summary>
         public ISimulationCommandQueue CommandQueue { get; }
 
+        private readonly TelemetryStepSink _stepSink;
+
+        /// <summary>Telemetry sub-step sink wired to the clock callback.</summary>
+        public TelemetryStepSink StepSink => _stepSink;
+
         /// <summary>Constructs the host by dependency injection.</summary>
         public SimulationHost(
             ISimulationClock clock,
@@ -41,6 +46,10 @@ namespace RoboSim.App.Bootstrap
             LiveTelemetry = liveTelemetry ?? throw new ArgumentNullException(nameof(liveTelemetry));
             EventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
             CommandQueue = commandQueue ?? throw new ArgumentNullException(nameof(commandQueue));
+            _stepSink = new TelemetryStepSink(clock, registry, recorder, liveTelemetry);
         }
+
+        /// <summary>Installs the telemetry callback on the clock. Call once after construction.</summary>
+        public void InitializeStepHooks() => _stepSink.Initialize();
     }
 }
