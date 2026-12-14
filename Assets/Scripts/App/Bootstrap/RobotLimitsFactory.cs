@@ -38,8 +38,11 @@ namespace RoboSim.App.Bootstrap
             for (int index = 0; index < joints.Count; index++)
             {
                 JointDescriptor joint = joints[index];
+                // Publish the descriptor's own index rather than the loop counter: the contract orders
+                // joints J1..J6 today, but a reordered model would otherwise silently shift every axis
+                // by one and report the wrong limits (AR-09: deterministic by index).
                 entries.Add(new JointLimitEntry(
-                    index,
+                    joint.Index,
                     joint.MinAngle * RadToDeg,
                     joint.MaxAngle * RadToDeg,
                     joint.RatedTorque));
