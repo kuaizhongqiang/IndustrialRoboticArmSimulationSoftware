@@ -71,7 +71,7 @@ namespace RoboSim.Editor
                     CreateBox(root.transform, item, pose);
                 }
 
-                AddCameraAndLight(root.transform, WorkcellCenter(scenarioId));
+                AddCameraAndLight(root.transform, WorkcellCenter(scenarioId), CameraOffset(scenarioId));
 
                 string prefabPath = $"Assets/Scenarios/{scenarioId}/{scenarioId}.prefab";
                 Object prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
@@ -101,12 +101,20 @@ namespace RoboSim.Editor
             box.layer = CollisionLayers.LayerFor(item.Category);
         }
 
-        private static void AddCameraAndLight(Transform parent, Double3 targetSimulation)
+        private static Vector3 CameraOffset(string scenarioId)
+        {
+            // The welding workcell is small and its 4 mm root gap is only readable up close.
+            return scenarioId == "Welding"
+                ? new Vector3(0.95f, 0.72f, -0.95f)
+                : new Vector3(1.4f, 1.1f, -1.5f);
+        }
+
+        private static void AddCameraAndLight(Transform parent, Double3 targetSimulation, Vector3 offset)
         {
             Vector3 target = SimulationCoordinateMapper.ToUnityPosition(targetSimulation);
             var cameraObject = new GameObject("PreviewCamera");
             cameraObject.transform.SetParent(parent, false);
-            cameraObject.transform.position = target + new Vector3(1.4f, 1.1f, -1.5f);
+            cameraObject.transform.position = target + offset;
             cameraObject.transform.LookAt(target);
             var camera = cameraObject.AddComponent<Camera>();
             camera.fieldOfView = 45f;
