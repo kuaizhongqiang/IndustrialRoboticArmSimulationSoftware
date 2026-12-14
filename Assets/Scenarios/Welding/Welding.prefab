@@ -26,8 +26,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 709859421849924124}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.22661328, y: -0.35565975, z: 0.08932262, w: 0.902316}
-  m_LocalPosition: {x: 1.98, y: 1.32, z: -1.53}
+  m_LocalRotation: {x: 0.22497252, y: -0.3711642, z: 0.09318666, w: 0.89606965}
+  m_LocalPosition: {x: 1.53, y: 0.94000006, z: -0.97999996}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -95,7 +95,7 @@ GameObject:
   serializedVersion: 7
   m_Component:
   - component: {fileID: 8819886758598590721}
-  - component: {fileID: 2990499977962880857}
+  - component: {fileID: 4086331040204216238}
   m_Layer: 0
   m_HasEditorInfo: 1
   m_Name: Welding
@@ -124,7 +124,7 @@ Transform:
   - {fileID: 2491626638703283045}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2990499977962880857
+--- !u!114 &4086331040204216238
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -169,7 +169,7 @@ Transform:
   m_GameObject: {fileID: 4242011811998691169}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.57, y: 0.2, z: -0.02}
+  m_LocalPosition: {x: 0.57, y: 0.2, z: -0.018}
   m_LocalScale: {x: 0.3, y: 0.02, z: 0.08}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -422,7 +422,7 @@ Transform:
   m_GameObject: {fileID: 8883837264989633716}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.57, y: 0.2, z: -0.1}
+  m_LocalPosition: {x: 0.57, y: 0.2, z: -0.102}
   m_LocalScale: {x: 0.3, y: 0.02, z: 0.08}
   m_ConstrainProportionsScale: 0
   m_Children: []
