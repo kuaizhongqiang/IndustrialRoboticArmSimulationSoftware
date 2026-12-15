@@ -238,6 +238,9 @@ namespace RoboSim.App.Scenarios
             double step = deltaTime > 0d ? deltaTime : SimConstants.DeltaTime;
             for (int index = 0; index < maxSteps && Status == ScenarioStatus.Running; index++)
             {
+                // P-06: this headless path bypasses SimulationScheduler, so it must advance the
+                // owned robot itself. In the runtime path the scheduler owns motion (once/step).
+                Instance?.AdvanceMotion(step);
                 Advance(step);
             }
             return Status == ScenarioStatus.Completed;

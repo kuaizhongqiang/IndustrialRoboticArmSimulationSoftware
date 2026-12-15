@@ -92,14 +92,22 @@ namespace RoboSim.Tests.EditMode.PhaseAB
         [Test]
         public void BridgeEmitter_SnapshotStream_IsStillMerged()
         {
+            double now = 0d;
             var transport = new RecordingTransport();
-            var emitter = new BridgeEmitter(transport, new BridgeStats(), () => 0d);
+            var emitter = new BridgeEmitter(transport, new BridgeStats(), () => now);
 
+            // First emit sends immediately; a second inside the window is merged (kept newest).
             emitter.Emit(BridgeProtocol.StateSnapshotType, new Dictionary<string, object> { { "n", 1 } });
             emitter.Emit(BridgeProtocol.StateSnapshotType, new Dictionary<string, object> { { "n", 2 } });
 
             Assert.AreEqual(1, transport.Sent.Count);
-            StringAssert.Contains("\"n\":2", transport.Sent[0]);
+            StringAssert.Contains("\"n\":1", transport.Sent[0]);
+
+            // Once the window elapses, FlushDue sends the newest merged payload.
+            now = BridgeEmitter.ThrottleWindowSeconds + 0.01d;
+            emitter.FlushDue();
+            Assert.AreEqual(2, transport.Sent.Count);
+            StringAssert.Contains("\"n\":2", transport.Sent[1]);
         }
 
         [Test]
