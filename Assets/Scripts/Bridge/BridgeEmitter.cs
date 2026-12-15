@@ -15,6 +15,17 @@ namespace RoboSim.Bridge
         /// <summary>Merge window for <see cref="Emit"/>; aligned with M11 §2 (≥ 50 ms).</summary>
         public const double ThrottleWindowSeconds = 0.05;
 
+        /// <summary>
+        /// P-21: only continuous streams may be merged. Facts, events and command results
+        /// must be delivered verbatim or the window would swallow e.g. two simultaneous alerts.
+        /// </summary>
+        private static readonly string[] MergeableTypes =
+        {
+            BridgeProtocol.StateSnapshotType,
+            BridgeProtocol.TelemetryDataType,
+            BridgeProtocol.LogEntriesType,
+        };
+
         private readonly IBridgeTransport _transport;
         private readonly BridgeStats _stats;
         private readonly Func<double> _nowSeconds;
@@ -45,6 +56,13 @@ namespace RoboSim.Bridge
         public void Emit(string type, object payload)
         {
             ValidateType(type);
+
+            // P-21: discrete facts/events bypass the merge window so none is lost.
+            if (!IsMergeable(type))
+            {
+                EmitImmediate(type, payload);
+                return;
+            }
 
             double now = _nowSeconds();
             if (!_lastSentSeconds.TryGetValue(type, out double lastSent) || now - lastSent >= ThrottleWindowSeconds)
@@ -155,6 +173,19 @@ namespace RoboSim.Bridge
         {
             long ticks = System.Diagnostics.Stopwatch.GetTimestamp();
             return ticks / (double)System.Diagnostics.Stopwatch.Frequency;
+        }
+
+        private static bool IsMergeable(string type)
+        {
+            for (int i = 0; i < MergeableTypes.Length; i++)
+            {
+                if (string.Equals(type, MergeableTypes[i], StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void ValidateType(string type)

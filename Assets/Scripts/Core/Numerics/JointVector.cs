@@ -82,6 +82,20 @@ namespace RoboSim.Core.Numerics
             destination[offset + 5] = J6;
         }
 
+        /// <summary>
+        /// Component-wise linear interpolation in joint space (P-02). No pose interpolation.
+        /// </summary>
+        /// <param name="from">Joint vector at alpha=0.</param>
+        /// <param name="to">Joint vector at alpha=1.</param>
+        /// <param name="alpha">Interpolation factor in [0,1].</param>
+        public static JointVector Lerp(JointVector from, JointVector to, double alpha) => new JointVector(
+            from.J1 + (to.J1 - from.J1) * alpha,
+            from.J2 + (to.J2 - from.J2) * alpha,
+            from.J3 + (to.J3 - from.J3) * alpha,
+            from.J4 + (to.J4 - from.J4) * alpha,
+            from.J5 + (to.J5 - from.J5) * alpha,
+            from.J6 + (to.J6 - from.J6) * alpha);
+
         /// <summary>Component-wise addition.</summary>
         public JointVector Add(JointVector other) => new JointVector(
             J1 + other.J1, J2 + other.J2, J3 + other.J3,

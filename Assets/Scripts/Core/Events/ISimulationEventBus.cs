@@ -52,11 +52,52 @@ namespace RoboSim.Core.Events
                 return new Subscription(this, handler);
             }
 
+            // P-07: publish over a snapshot so a handler may subscribe/unsubscribe during
+            // dispatch without changing which handlers receive this payload.
+            private readonly System.Collections.Generic.List<Action<T>> _publishBuffer =
+                new System.Collections.Generic.List<Action<T>>();
+            private bool _publishing;
+
             public void Publish(T payload)
             {
-                for (int i = 0; i < _handlers.Count; i++)
+                if (_publishing)
                 {
-                    _handlers[i](payload);
+                    // Re-entrant publish: iterate a private snapshot to remain deterministic.
+                    var snapshot = _handlers.ToArray();
+                    for (int i = 0; i < snapshot.Length; i++)
+                    {
+                        InvokeSafe(snapshot[i], payload);
+                    }
+                    return;
+                }
+
+                _publishing = true;
+                try
+                {
+                    _publishBuffer.Clear();
+                    _publishBuffer.AddRange(_handlers);
+                    for (int i = 0; i < _publishBuffer.Count; i++)
+                    {
+                        InvokeSafe(_publishBuffer[i], payload);
+                    }
+                }
+                finally
+                {
+                    _publishBuffer.Clear();
+                    _publishing = false;
+                }
+            }
+
+            private static void InvokeSafe(Action<T> handler, T payload)
+            {
+                try
+                {
+                    handler(payload);
+                }
+                catch (System.Exception)
+                {
+                    // P-07: one faulty subscriber must not starve later subscribers or bubble
+                    // into the fixed-step callback. Events are advisory; state stays authoritative.
                 }
             }
 

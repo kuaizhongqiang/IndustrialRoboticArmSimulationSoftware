@@ -16,6 +16,7 @@ namespace RoboSim.World.Simulation
         private long _frameIndex;
         private double _accumulator;
         private double _timeScale = 1d;
+        private Action<double> _stepCallback;
 
         /// <summary>Constructs a clock with an injected log sink.</summary>
         public SimulationClock(ILogSink log)
@@ -39,11 +40,10 @@ namespace RoboSim.World.Simulation
         /// <inheritdoc/>
         public void SetStepCallback(Action<double> callback)
         {
-            _listeners.Clear();
-            if (callback != null)
-            {
-                _listeners.Add(callback);
-            }
+            // P-19: never clear AddStepListener registrations here. The scheduler and the
+            // telemetry sink are installed via AddStepListener; clearing them would silently
+            // stop the simulation. Keep the legacy callback in a dedicated slot instead.
+            _stepCallback = callback;
         }
 
         /// <inheritdoc/>
@@ -159,9 +159,35 @@ namespace RoboSim.World.Simulation
         private void ExecuteOneStep()
         {
             _frameIndex++;
+            InvokeSafe(_stepCallback);
             for (int index = 0; index < _listeners.Count; index++)
             {
-                _listeners[index](SimConstants.DeltaTime);
+                InvokeSafe(_listeners[index]);
+            }
+        }
+
+        /// <summary>
+        /// P-19: isolate listener exceptions so one faulty subscriber cannot abort the step,
+        /// corrupt the accumulator or prevent later listeners (telemetry) from observing state.
+        /// </summary>
+        /// <param name="listener">Callback invoked with the fixed step duration.</param>
+        private void InvokeSafe(Action<double> listener)
+        {
+            if (listener == null)
+            {
+                return;
+            }
+
+            try
+            {
+                listener(SimConstants.DeltaTime);
+            }
+            catch (System.Exception exception)
+            {
+                _log.Log(
+                    LogSeverity.Error,
+                    ErrorCodes.M9Performance,
+                    "Step listener threw; step state preserved: " + exception.Message);
             }
         }
     }

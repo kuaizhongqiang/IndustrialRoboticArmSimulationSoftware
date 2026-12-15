@@ -35,6 +35,12 @@ namespace RoboSim.Telemetry.Implementation
         /// <summary>Robot identifier of the active recording session.</summary>
         public int RobotId { get; private set; }
 
+        /// <summary>
+        /// Effective sampling divisor of the active session (P-09). Single source of truth
+        /// shared with TelemetryStepSink and the CSV export header.
+        /// </summary>
+        public int SampleEveryNSteps { get; private set; } = 4;
+
         /// <summary>Starts a new session, clearing any buffered samples from a previous one.</summary>
         /// <param name="robotId">Robot identifier.</param>
         /// <param name="options">Recording configuration.</param>
@@ -51,6 +57,7 @@ namespace RoboSim.Telemetry.Implementation
             }
 
             RobotId = robotId;
+            SampleEveryNSteps = options.SampleEveryNSteps;
             _buffer.Reset(options.MaxSamples);
             _sampleCount = 0L;
             _latest = null;

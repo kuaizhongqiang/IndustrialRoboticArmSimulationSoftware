@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using RoboSim.App.Scenarios.Abstractions;
+using RoboSim.Core.Events;
 using RoboSim.Robot.Instance.Abstractions;
 using RoboSim.World.Simulation.Abstractions;
 
@@ -19,18 +20,38 @@ namespace RoboSim.App.Bootstrap
         private readonly FrameProfiler _profiler;
         private IScenario _scenario;
         private int _scenarioRobotId = -1;
+        private ISimulationCommandQueue _commandQueue;
+        private System.Func<SimulationCommand, bool> _commandExecutor;
+        private readonly ISimulationClock _clock;
 
         /// <summary>Creates a scheduler over the shared instance registry.</summary>
         /// <param name="registry">Instance registry ordered by ascending robot id (AR-09).</param>
         /// <param name="profiler">Optional timing monitor; when supplied, each step is measured.</param>
-        public SimulationScheduler(IRobotInstanceRegistry registry, FrameProfiler profiler = null)
+        public SimulationScheduler(
+            IRobotInstanceRegistry registry,
+            FrameProfiler profiler = null,
+            ISimulationClock clock = null)
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _profiler = profiler;
+            _clock = clock;
         }
 
         /// <summary>Scenario advanced in the motion phase; null when only the raw clock runs.</summary>
         public IScenario Scenario => _scenario;
+
+        /// <summary>
+        /// Installs the deferred command queue and its executor. Commands are dequeued at the
+        /// step boundary so their effective frame is deterministic (P-01 / O-1).
+        /// </summary>
+        /// <param name="queue">Command queue; null disables command processing.</param>
+        /// <param name="executor">Executes one command; returns false on a handled failure.</param>
+        public void SetCommandExecutor(
+            ISimulationCommandQueue queue, System.Func<SimulationCommand, bool> executor)
+        {
+            _commandQueue = queue;
+            _commandExecutor = executor;
+        }
 
         /// <summary>
         /// Attaches the scenario driven by this scheduler. The robot id is needed because
@@ -51,29 +72,30 @@ namespace RoboSim.App.Bootstrap
         {
             long startTimestamp = _profiler != null ? Stopwatch.GetTimestamp() : 0L;
 
-            IReadOnlyList<IRobotInstance> instances = _registry.SnapshotOrdered();
-
-            if (_scenario != null)
+            // P-01: execute due commands at the step boundary, before motion, in FIFO order.
+            if (_commandQueue != null && _commandExecutor != null)
             {
-                if (_scenario.Status == ScenarioStatus.Running)
+                long frame = _clock != null ? _clock.FrameIndex : long.MaxValue;
+                SimulationCommand[] due = _commandQueue.DequeueDue(frame);
+                for (int i = 0; i < due.Length; i++)
                 {
-                    _scenario.Advance(fixedDeltaTime);
-                }
-
-                for (int index = 0; index < instances.Count; index++)
-                {
-                    if (instances[index].RobotId != _scenarioRobotId)
-                    {
-                        instances[index].AdvanceMotion(fixedDeltaTime);
-                    }
+                    _commandExecutor(due[i]);
                 }
             }
-            else
+
+            IReadOnlyList<IRobotInstance> instances = _registry.SnapshotOrdered();
+
+            // P-06: every registered instance advances motion every step, regardless of the
+            // scenario status. Scenario supervision (cycle timing, IO, completion) only runs
+            // while Running, and ScenarioBase.Advance must no longer own robot motion.
+            if (_scenario != null && _scenario.Status == ScenarioStatus.Running)
             {
-                for (int index = 0; index < instances.Count; index++)
-                {
-                    instances[index].AdvanceMotion(fixedDeltaTime);
-                }
+                _scenario.Advance(fixedDeltaTime);
+            }
+
+            for (int index = 0; index < instances.Count; index++)
+            {
+                instances[index].AdvanceMotion(fixedDeltaTime);
             }
 
             for (int index = 0; index < instances.Count; index++)

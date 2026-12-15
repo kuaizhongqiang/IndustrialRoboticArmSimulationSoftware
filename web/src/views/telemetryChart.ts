@@ -95,7 +95,13 @@ export function createTelemetryChart(options: TelemetryChartOptions = {}): Telem
   );
 
   const statusText = h('span', { class: 'control-bar__cmd-hint', text: '等待 state.snapshot' });
-  panel.foot.appendChild(h('div', { class: 'u-row' }, [statusText]));
+  // P-27: absolute torque is an L1 rigid-body estimate (no motor/gearbox inertia); only
+  // relative changes are trustworthy. Keep the disclaimer in the Web layer (AGENTS §6.8).
+  const fidelityNote = h('span', {
+    class: 'control-bar__cmd-hint',
+    text: '力矩为 L1 刚体估算：相对变化可信，绝对值仅供参考',
+  });
+  panel.foot.appendChild(h('div', { class: 'u-row' }, [statusText, fidelityNote]));
 
   const series: Series = createSeries(options.capacity ?? Math.ceil(windowSec * 60));
   let state: PanelState | undefined;

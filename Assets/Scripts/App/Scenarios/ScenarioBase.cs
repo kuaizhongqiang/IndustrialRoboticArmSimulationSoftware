@@ -21,6 +21,8 @@ namespace RoboSim.App.Scenarios
         private double _cycleStartTime;
         private bool _programStarted;
         private string _message = string.Empty;
+        private System.IDisposable _outputSubscription;
+        private bool _disposed;
 
         /// <summary>Constructs a scenario from configuration.</summary>
         protected ScenarioBase(ScenarioConfig config, IProgramSerializer serializer = null)
@@ -124,7 +126,7 @@ namespace RoboSim.App.Scenarios
 
             if (Context.Events != null)
             {
-                Context.Events.Subscribe<OutputChangedEvent>(OnOutputChanged);
+                _outputSubscription = Context.Events.Subscribe<OutputChangedEvent>(OnOutputChanged);
             }
             OnInitialize();
             Status = ScenarioStatus.Ready;
@@ -196,7 +198,8 @@ namespace RoboSim.App.Scenarios
             }
 
             _totalTime += deltaTime;
-            Instance.AdvanceMotion(deltaTime);
+            // P-06: robot motion is advanced once by SimulationScheduler; the scenario only
+            // supervises (cycle timing, IO reactions, completion).
             OnAfterAdvance(deltaTime);
 
             if (Player.State == PlaybackState.Faulted)
@@ -210,6 +213,24 @@ namespace RoboSim.App.Scenarios
                 CompleteScenario();
             }
         }
+
+        /// <inheritdoc/>
+        public virtual void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _outputSubscription?.Dispose();
+            _outputSubscription = null;
+            Player?.Stop(true);
+            OnDispose();
+            _disposed = true;
+        }
+
+        /// <summary>Called once when the scenario is disposed; subclasses release scene objects here.</summary>
+        protected virtual void OnDispose() { }
 
         /// <inheritdoc/>
         public bool RunToCompletion(double deltaTime = 0d, int maxSteps = 5000000)

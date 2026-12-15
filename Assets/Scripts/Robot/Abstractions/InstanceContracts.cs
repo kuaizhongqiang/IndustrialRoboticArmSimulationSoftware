@@ -68,6 +68,18 @@ namespace RoboSim.Robot.Instance.Abstractions
         /// <summary>Object id of the first contact from the last query; empty when none.</summary>
         string LastCollisionObjectId { get; }
 
+        /// <summary>True when the last query found a robot self-collision (P-11).</summary>
+        bool IsSelfColliding { get; }
+
+        /// <summary>True when the arm is near a kinematic singularity (P-09).</summary>
+        bool IsNearSingularity { get; }
+
+        /// <summary>True when the attached payload exceeds the configured rating (P-09).</summary>
+        bool IsOverloaded { get; }
+
+        /// <summary>True when playback faulted or was safety-aborted (P-09).</summary>
+        bool IsAborted { get; }
+
         /// <summary>Updates the attached payload (grasp/release).</summary>
         void SetPayload(PayloadState payload);
 

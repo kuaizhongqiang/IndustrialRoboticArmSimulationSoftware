@@ -158,6 +158,10 @@ namespace RoboSim.Tests.EditMode.Telemetry
             public Pose TcpPose => Pose.Identity;
             public PayloadState Payload => PayloadState.None;
             public bool IsColliding => false;
+            public bool IsSelfColliding => false;
+            public bool IsNearSingularity => false;
+            public bool IsOverloaded => false;
+            public bool IsAborted => false;
             public string LastCollisionObjectId => string.Empty;
 
             public void AdvanceMotion(double fixedDeltaTime) { }

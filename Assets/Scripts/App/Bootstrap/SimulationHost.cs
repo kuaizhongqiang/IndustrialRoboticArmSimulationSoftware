@@ -47,6 +47,7 @@ namespace RoboSim.App.Bootstrap
         /// <param name="eventBus">Strongly typed event bus.</param>
         /// <param name="commandQueue">Deferred command queue.</param>
         /// <param name="log">Optional log sink used by the profiler's overload warnings.</param>
+        /// <param name="cycleTimingProvider">Optional scenario hook supplying (cycleTime, cycleId) (P-09).</param>
         public SimulationHost(
             ISimulationClock clock,
             IRobotInstanceRegistry registry,
@@ -55,7 +56,8 @@ namespace RoboSim.App.Bootstrap
             ILiveTelemetry liveTelemetry,
             ISimulationEventBus eventBus,
             ISimulationCommandQueue commandQueue,
-            ILogSink log = null)
+            ILogSink log = null,
+            System.Func<int, (double cycleTime, int cycleId)> cycleTimingProvider = null)
         {
             Clock = clock ?? throw new ArgumentNullException(nameof(clock));
             Registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -66,8 +68,9 @@ namespace RoboSim.App.Bootstrap
             CommandQueue = commandQueue ?? throw new ArgumentNullException(nameof(commandQueue));
 
             Profiler = new FrameProfiler(log);
-            Scheduler = new SimulationScheduler(Registry, Profiler);
-            _stepSink = new TelemetryStepSink(clock, registry, recorder, liveTelemetry);
+            Scheduler = new SimulationScheduler(Registry, Profiler, clock);
+            _stepSink = new TelemetryStepSink(
+                clock, registry, recorder, liveTelemetry, log, null, cycleTimingProvider);
 
             // The scheduler must be the first listener so samples observe the post-dynamics state.
             Clock.AddStepListener(Scheduler.OnStep);

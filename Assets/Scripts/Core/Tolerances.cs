@@ -63,7 +63,13 @@ namespace RoboSim.Core
         /// <summary>Payload center-of-mass distance from the flange above which a warning is raised (m).</summary>
         public const double DynamicsPayloadComLimit = 0.5d;
 
-        /// <summary>Contact penetration at or below this value counts as no collision (m); M05 §7.</summary>
-        public const double CollisionPenetration = 1e-6;
+        /// <summary>
+        /// Contact penetration at or below this value counts as no collision (m); M05 §7.
+        /// P-22: raised from 1e-6 to 1e-4 m. Unity/PhysX queries operate in float (ULP near
+        /// 1 m is ~1.2e-7 m); a 1 µm threshold was below reproducible float precision. 1e-4 m
+        /// (0.1 mm) is well above float noise yet far below the 0.5 mm path gate. AR-04 geometry
+        /// is still double; only the stateless Unity query (AR-05) is float-backed.
+        /// </summary>
+        public const double CollisionPenetration = 1e-4;
     }
 }
