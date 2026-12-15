@@ -1,10 +1,18 @@
 /**
- * 应用装配（M10 §2 `src/main.ts ← app/`）。
+ * 应用装配根（M10 §2 `src/main.ts ← app/`；阶段 R / W9 按新边界梳理）。
  *
- * 只做三件事：
- * 1. 建立 DOM 外壳：三维舞台 `<canvas>` + 浮层根（业务面板全部在 Web，AR-15）；
+ * 只做装配与扇出：
+ * 1. 建立 DOM 外壳（`app/stage.ts`：三维舞台 canvas + 浮层根，业务面板全部在 Web，AR-15）；
  * 2. 创建唯一 `SessionStore` 与 `UnitySession`，把状态扇出到视图（单一数据流）；
- * 3. 接 WebGL 加载器的进度 / fatal / 失焦自动暂停，并做统一收尾（`dispose`）。
+ * 3. 经 `app/engineBoot.ts` 接 WebGL 加载器的进度 / 启动链 / fatal / 失焦自动暂停；
+ * 4. 经 `app/sessionContext.ts` 把引擎事实（`scenario.loaded` / `robot.limits`）收敛为
+ *    「工况上下文 → 关节限位」的唯一应用规则；相机经 `app/camera.ts` 下发轨道意图；
+ * 5. 统一收尾（`dispose`）。
+ *
+ * 阶段 R 之后的引擎外壳是 `0_Setup → 1_MainContent` + `GlobalXxxMgr`；页面不依赖旧
+ * `SimulationBootstrap` 的推送时序：`boot.ready` 是唯一就绪判据（此前可能先收到引擎
+ * 事实，也可能先收到实例创建回调），`scenario.loaded` 是工况生效的唯一判据，
+ * `robot.limits` 以 `scenario.loaded.robotId` 判新旧。
  *
  * 视图一律从 `views/index.ts` 汇出取用，不直接 import 具体实现文件。
  */
@@ -21,13 +29,10 @@ import { TELEMETRY_EXPORT_COLUMNS, TELEMETRY_EXPORT_FORMAT, COMMAND_TIMEOUT_MS }
 import { createTelemetryExporter } from './telemetryExport';
 import { bindCameraControls, createCameraSync, createOrbitCamera } from './camera';
 import { bindPicking } from './picking';
-import {
-  applyRobotLimits,
-  clearJointLimits,
-  createJointLimitsHolder,
-  readRobotLimits,
-  readScenarioRobotId,
-} from './robotLimits';
+import { createJointLimitsHolder } from './robotLimits';
+import { createSessionContext } from './sessionContext';
+import { createEngineBoot, startEngineBoot } from './engineBoot';
+import { createStage } from './stage';
 import {
   DEFAULT_JOINT_REFRESH_HZ,
   DEFAULT_POSE_REFRESH_HZ,
@@ -128,22 +133,8 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   void session.start();
 
   /* ---------- 2.1 舞台与浮层根 ---------- */
-  const canvas = h('canvas', {
-    class: 'stage__canvas',
-    // Unity WebGL loader requires the canvas to carry a CSS id ("Module[\"canvas\"] must
-    // have a CSS ID associated with it!"); without it the runtime never reaches boot.ready.
-    attrs: { id: 'unity-canvas', 'aria-label': '三维仿真画布（引擎渲染）' },
-  });
-  const hudTime = h('span', { text: 't = 0.000 s' });
-  const hudFrame = h('span', { text: 'frame 0' });
-  const hud = h('div', { class: 'stage-hud' }, [hudTime, h('span', { text: '·' }), hudFrame]);
-  const overlay = h('div', { class: 'overlay-root' });
-  const stage = h('div', { class: 'stage' }, [
-    h('div', { class: 'stage__backdrop' }),
-    canvas,
-    hud,
-    overlay,
-  ]);
+  const stage = createStage();
+  const { canvas, overlay } = stage;
 
   /* ---------- 2.2 视图 ---------- */
   const telemetryChart = createTelemetryChart({ drawHz: CHART_MAX_DRAW_HZ });
@@ -200,7 +191,7 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
     onLoaded: (definition, robotId) => {
       // 切换工况后旧遥测不再属于该工况：清空最后快照，等引擎重新上报
       store.set({ snapshot: undefined });
-      hudFrame.textContent = `${definition.displayName}${robotId === null ? '' : ` · ${robotId}`}`;
+      stage.setHudFrame(`${definition.displayName}${robotId === null ? '' : ` · ${robotId}`}`);
     },
   });
   const boot = createBootScreen({
@@ -231,7 +222,7 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
     ]),
   );
 
-  root.replaceChildren(stage, boot.el);
+  root.replaceChildren(stage.el, boot.el);
 
   /* ---------- 2.3 单一数据流：状态 → 全部面板 ---------- */
   const paint = (state: SessionState): void => {
@@ -253,14 +244,14 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
     });
 
     const snapshot = state.snapshot;
-    hudTime.textContent = snapshot === undefined ? 't = —' : `t = ${snapshot.simTime.toFixed(3)} s`;
+    const timeText = snapshot === undefined ? 't = —' : `t = ${snapshot.simTime.toFixed(3)} s`;
     const parts: string[] = snapshot === undefined
       ? ['frame —']
       : [`frame ${snapshot.frameIndex}`, snapshot.phase];
     if (state.stale) {
       parts.push('停更');
     }
-    hudFrame.textContent = parts.join(' · ');
+    stage.setHud(timeText, parts.join(' · '));
   };
 
   cleanups.push(store.subscribe(paint));
@@ -295,36 +286,11 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   // telemetry.data 分块 → 装配 → Blob 下载（controlBar 只负责发 telemetry.export）
   cleanups.push(telemetryExporter.attach());
 
-  /* ---------- 2.4a 机型限位（`robot.limits`，#87 / Q-25） ---------- */
-  // 换机型：先记目标机型 id 并清空旧表（切换期间宁可全 `—`，不显示上一台限位），
-  // 等新表到达；`robotId` 不匹配的迟到表直接丢弃（比显示错机型安全）。
-  let activeRobotId: number | null = null;
-  cleanups.push(
-    session.on('scenario.loaded', (payload) => {
-      const nextRobotId = readScenarioRobotId(payload);
-      if (nextRobotId === null) {
-        // 载荷不合法：既不更新判定基线，也不清表（否则可能与「引擎不重推」叠加成永久空白）
-        return;
-      }
-      activeRobotId = nextRobotId;
-      clearJointLimits(liveLimits);
-    }),
-  );
-  cleanups.push(
-    session.on('robot.limits', (payload) => {
-      const limits = readRobotLimits(payload);
-      if (limits === null) {
-        return;
-      }
-      if (activeRobotId !== null && limits.robotId !== activeRobotId) {
-        console.warn(
-          `[robot.limits] 丢弃迟到旧表：payload.robotId=${limits.robotId} · 当前=${activeRobotId}`,
-        );
-        return;
-      }
-      applyRobotLimits(liveLimits, limits);
-    }),
-  );
+  /* ---------- 2.4a 引擎上下文：scenario.loaded / robot.limits → 工况 + 机型限位 ---------- */
+  // 顺序无关：`robot.limits` 先到（启动链 boot.ready 后立即补发）先在基线建立前应用，
+  // `scenario.loaded` 到达后清表并由引擎补发的新表重填；换机型时旧表按 robotId 丢弃。
+  const sessionContext = createSessionContext({ session, store, limits: liveLimits });
+  cleanups.push(sessionContext.dispose);
 
   /* ---------- 2.4b 轨道相机（M10 §4：视角在前端计算，经 camera.set 下发） ---------- */
   const camera = createOrbitCamera();
@@ -381,21 +347,14 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   });
   cleanups.push(picking.dispose);
 
-  /* ---------- 2.5 引擎加载（失败走 fatal，不留加载遮罩） ---------- */
-  const loader = createUnityLoader({
-    canvas,
-    onProgress: (progress) => {
-      store.set({ progress });
-    },
-    onReady: (instance) => {
-      // 桥宿主拿到 SendMessage 目标；就绪仍只认 boot.ready（M11 §3）
+  /* ---------- 2.5 引擎加载与启动链（失败走 fatal，不留加载遮罩） ---------- */
+  // 状态映射：loading（产物进度）→ booting（实例已创建，0_Setup/AA/初始工况运行中）
+  // → ready（唯一判据 boot.ready，由 UnitySession 收到事实后置位）。
+  const engineBoot = createEngineBoot({
+    store,
+    onInstance: (instance) => {
+      // 桥宿主拿到 SendMessage 目标
       session.attachInstance(instance);
-    },
-    onTimeout: () => {
-      store.set({ loadingTimedOut: true });
-    },
-    onFatal: (fatal) => {
-      store.set({ status: 'fatal', fatal, link: 'lost' });
     },
     onAutoPause: () => {
       // 失焦 / 标签页隐藏：自动暂停，避免后台大量补帧（M10 §4）
@@ -404,9 +363,13 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
       });
     },
   });
+  const loader = createUnityLoader({
+    canvas,
+    ...engineBoot,
+  });
 
-  // M10 §10：进入加载态（idle → loading → ready）；ready 只认 boot.ready。
-  store.set({ status: 'loading', progress: 0, loadingTimedOut: false });
+  // M10 §10：进入加载态（idle → loading）；ready 只认 boot.ready。
+  startEngineBoot(store);
 
   // 宿主已在加载前安装并绑定（见上），引擎实例创建后仅回传 SendMessage 目标并握手。
   void loader.load();

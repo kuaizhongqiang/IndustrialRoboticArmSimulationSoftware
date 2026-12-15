@@ -229,6 +229,31 @@ export function applyScenarioLoaded(board: ScenarioBoard, id: ScenarioId): Scena
 }
 
 /**
+ * 应用「引擎当前无生效工况」事实（`scenario.loaded {scenarioId: "", robotId}`）。
+ *
+ * 阶段 R 起 `BootConfig.initialScenarioId` 为空时引擎只跑时钟不发工况；引擎仍会广播
+ * 空 id 的 `scenario.loaded`。这时面板应回到「未载入工况」，而不是保留上一工况的
+ * 已载入标记。有载入在飞时该空事实视为迟到（以在飞的完成/失败为准），原样返回。
+ *
+ * @param board 当前面板
+ */
+export function clearScenarioLoaded(board: ScenarioBoard): ScenarioBoard {
+  if (board.inFlightId !== null) {
+    return board;
+  }
+  if (board.activeId === null && SCENARIO_IDS.every((key) => board.slots[key].phase !== 'loaded')) {
+    return board;
+  }
+  const slots: Record<ScenarioId, ScenarioSlot> = { ...board.slots };
+  for (const key of SCENARIO_IDS) {
+    if (slots[key].phase === 'loaded') {
+      slots[key] = IDLE_SLOT;
+    }
+  }
+  return { slots, activeId: null, inFlightId: null };
+}
+
+/**
  * 载入失败（回执 `ok=false`、超时或桥断开）：卡片置 `error` 并保留 code 以便重试。
  * 只对当前在飞工况生效。
  *
@@ -282,11 +307,23 @@ export function scenarioElapsedMs(
  * @returns 合法工况 id 或 `null`
  */
 export function readLoadedScenarioId(payload: unknown): ScenarioId | null {
+  const value = readRawScenarioId(payload);
+  return isScenarioId(value) ? value : null;
+}
+
+/**
+ * 读取 `scenario.loaded` 的原始 `scenarioId` 字符串（不限定为前端已知工况目录）。
+ * 空字符串表示引擎当前没有生效工况（`BootConfig.initialScenarioId` 为空）。
+ *
+ * @param payload 入站载荷
+ * @returns 字符串或 `null`（载荷不是对象或缺字段/类型错）
+ */
+export function readRawScenarioId(payload: unknown): string | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
     return null;
   }
   const value = (payload as Record<string, unknown>)['scenarioId'];
-  return isScenarioId(value) ? value : null;
+  return typeof value === 'string' ? value : null;
 }
 
 /**
@@ -612,6 +649,22 @@ export function createScenarioView(options: ScenarioViewOptions): ScenarioView {
     },
     attach(): () => void {
       const off = options.bridge.on('scenario.loaded', (payload) => {
+        const rawId = readRawScenarioId(payload);
+        if (rawId === null) {
+          return;
+        }
+        if (rawId.length === 0) {
+          // 引擎明确报告「当前无生效工况」（初始空工况 / 卸载）：清掉上一工况的已载入状态
+          const cleared = clearScenarioLoaded(board);
+          if (cleared === board) {
+            return;
+          }
+          board = cleared;
+          loadAccepted = false;
+          stopTimers();
+          render();
+          return;
+        }
         const id = readLoadedScenarioId(payload);
         if (id === null) {
           return;

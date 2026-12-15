@@ -1,5 +1,6 @@
 /*
- * WebGL 主路径 e2e：加载 → 就绪 → 单步 → 导出（阶段 A 退出标准，issue #94 K-04）。
+ * WebGL 主路径 e2e：加载 → 就绪 → 快照 → 相机 → 单步 → 导出
+ * （阶段 A 退出标准 issue #94 K-04；阶段 R / W9 增补相机 camera.set 与启动链一致性检查）。
  *
  * 前置：
  *   1. 引擎侧已完成 WebGL 构建并部署：BuildTools/WebGL → web/assets/WebGL（改名 Build.*）
@@ -54,6 +55,40 @@ const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/A
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
     check(true, '页面加载');
 
+    // 记录桥收发（页面宿主 window.__roboBridge 的 send/receive 动态调用，包一层不影响行为）
+    // 并采样启动遮罩文本，用于核对 loading → booting（0_Setup 启动链）→ ready 的阶段迁移。
+    await page.waitForFunction(() => window.__roboBridge && typeof window.__roboBridge.send === 'function', { timeout: 10000 });
+    await page.evaluate(() => {
+      const host = window.__roboBridge;
+      window.__roboE2e = { sent: [], results: [], bootStates: [] };
+      const originalSend = host.send;
+      host.send = function (type, payload, id) {
+        window.__roboE2e.sent.push({ type, id: id || null, payload });
+        return originalSend(type, payload, id);
+      };
+      const originalReceive = host.receive;
+      if (typeof originalReceive === 'function') {
+        host.receive = function (json) {
+          try {
+            const envelope = JSON.parse(json);
+            if (envelope && envelope.type === 'command.result') {
+              window.__roboE2e.results.push({ id: envelope.payload && envelope.payload.id, ok: envelope.payload && envelope.payload.ok, code: envelope.payload && envelope.payload.code });
+            }
+          } catch (e) { /* ignore */ }
+          return originalReceive(json);
+        };
+      }
+      window.__roboE2eTimer = setInterval(() => {
+        const title = document.querySelector('.boot-card .float__title');
+        const badge = document.querySelector('.boot-card .float__badge');
+        if (title && badge) {
+          const state = badge.textContent || '';
+          const seen = window.__roboE2e.bootStates;
+          if (state && seen[seen.length - 1] !== state) seen.push(state);
+        }
+      }, 30);
+    });
+
     // 1) 就绪：boot.ready 唯一判据（bootScreen 显示「就绪」）
     let ready = false;
     try {
@@ -61,6 +96,8 @@ const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/A
       ready = true;
     } catch (e) { /* fall through */ }
     check(ready, 'boot.ready 就绪', ready ? '' : '未在超时内出现「就绪」');
+    const bootStates = await page.evaluate(() => { clearInterval(window.__roboE2eTimer); return window.__roboE2e.bootStates; });
+    console.log('INFO boot stages :: ' + JSON.stringify(bootStates));
 
     // 1b) 就绪态是模态卡片：点击「进入仿真」关闭遮罩
     let entered = false;
@@ -83,7 +120,74 @@ const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/A
     } catch (e) { snapshotOk = false; }
     check(snapshotOk, 'state.snapshot 到达并渲染');
 
-    // 2) 单步：点击控制栏「单步」（title 以 sim.step 开头，避免与示教抽屉的程序单步混淆）
+    // 1d) 阶段 R 启动链一致性：默认 BootConfig 无初始工况（scenarioId=""），页面应为「未载入工况」
+    const scenarioState = await page.evaluate(() => {
+      const active = document.querySelector('.scenario-entry__active');
+      return {
+        active: active ? active.textContent : null,
+        loadedCards: document.querySelectorAll('.scenario-card[data-phase="loaded"]').length,
+      };
+    });
+    check(scenarioState.active === '未载入工况' && scenarioState.loadedCards === 0,
+      '初始工况状态与引擎 scenario.loaded(scenarioId="") 一致',
+      JSON.stringify(scenarioState));
+
+    // 2) 相机：画布上滚轮缩放 → 浏览器经 camera.set 下发 → 引擎（GlobalCameraMgr）回执 ok
+    let cameraOk = false;
+    let cameraDetail = '';
+    if (ready) {
+      try {
+        const point = await page.evaluate(() => {
+          const canvas = document.getElementById('unity-canvas');
+          if (!canvas) return null;
+          const rect = canvas.getBoundingClientRect();
+          for (const [fx, fy] of [[0.5, 0.5], [0.42, 0.5], [0.5, 0.35], [0.35, 0.62], [0.6, 0.62], [0.5, 0.7]]) {
+            const x = rect.left + rect.width * fx;
+            const y = rect.top + rect.height * fy;
+            if (document.elementFromPoint(x, y) === canvas) return { x, y };
+          }
+          return null;
+        });
+        if (point === null) {
+          cameraDetail = '画布被浮层完全遮挡，找不到可交互点';
+        } else {
+          const before = await page.evaluate(() => window.__roboE2e.sent.filter((m) => m.type === 'camera.set').length);
+          await page.mouse.move(point.x, point.y);
+          await page.mouse.wheel(0, -300);
+          let entry = null;
+          const deadline = Date.now() + 10000;
+          while (Date.now() < deadline && entry === null) {
+            entry = await page.evaluate((countBefore) => {
+              const list = window.__roboE2e.sent.filter((m) => m.type === 'camera.set');
+              return list.length > countBefore ? list[list.length - 1] : null;
+            }, before);
+            if (entry === null) await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          if (entry === null) {
+            cameraDetail = '滚轮后 10 s 内页面未下发 camera.set';
+          } else {
+            const p = entry.payload || {};
+            const fieldsOk = typeof p.yaw === 'number' && typeof p.pitch === 'number' && typeof p.distance === 'number'
+              && Array.isArray(p.target) && p.target.length === 3 && p.target.every((v) => typeof v === 'number');
+            const limitsOk = typeof p.distance === 'number' && p.distance >= 0.2 && p.distance <= 10
+              && typeof p.pitch === 'number' && Math.abs(p.pitch) <= (89 * Math.PI) / 180 + 1e-9;
+            let ack = null;
+            const ackDeadline = Date.now() + 10000;
+            while (Date.now() < ackDeadline && ack === null) {
+              ack = await page.evaluate((id) => window.__roboE2e.results.find((r) => r.id === id) || null, entry.id);
+              if (ack === null) await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            cameraOk = fieldsOk && limitsOk && ack !== null && ack.ok === true;
+            cameraDetail = `payload=${JSON.stringify(entry.payload)} ack=${JSON.stringify(ack)}`;
+          }
+        }
+      } catch (e) {
+        cameraDetail = String(e).slice(0, 300);
+      }
+    }
+    check(cameraOk, '相机轨道交互下发 camera.set 并获引擎回执 ok', cameraDetail);
+
+    // 3) 单步：点击控制栏「单步」（title 以 sim.step 开头，避免与示教抽屉的程序单步混淆）
     let stepped = false;
     if (ready) {
       const stepBtn = page.locator('button[title^="sim.step"]').first();
@@ -96,7 +200,7 @@ const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/A
     }
     check(stepped, '单步命令回执 ok');
 
-    // 3) 导出：点击「导出 CSV」，验证收到遥测分块并触发下载（暂停态命令也必须出队执行）
+    // 4) 导出：点击「导出 CSV」，验证收到遥测分块并触发下载（暂停态命令也必须出队执行）
     let exported = false;
     let fileName = '';
     if (ready) {

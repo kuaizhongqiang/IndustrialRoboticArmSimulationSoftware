@@ -140,6 +140,21 @@ describe('UnitySession 命令与回执', () => {
     expect(sent.find((message) => message.type === 'sim.timeScale')?.payload).toEqual({ scale: 0.5 });
   });
 
+  it('引擎实例已创建但启动链未完成（booting）时仍不就绪、命令被拒绝；boot.ready 后才就绪', async () => {
+    const { store, session, emit } = createFixture();
+    await session.start();
+
+    // 阶段 R：createUnityInstance 返回后页面处于 booting（0_Setup 启动链 / AA / 初始工况）
+    store.set({ status: 'booting', progress: 1 });
+    expect(session.ready).toBe(false);
+    await expect(session.sendCommand('sim.pause', {})).rejects.toMatchObject({ code: 'bridge_not_ready' });
+
+    emit(envelope('boot.ready', {}));
+
+    expect(store.get().status).toBe('ready');
+    expect(session.ready).toBe(true);
+  });
+
   it('sendCommand 生成 <clientId>:<seq> 且序号递增唯一', async () => {
     const { session, sent, emit } = createFixture();
     await session.start();

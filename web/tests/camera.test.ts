@@ -89,6 +89,18 @@ describe('camera.set 下发（AR-11 单位：角度 rad、长度 m）', () => {
     expect(payload.distance).toBe(2.5);
     expect(payload.target).toEqual([0, 0, 0.8]);
   });
+
+  it('默认视角的 wire payload 与引擎 OrbitCameraModel.Default / GlobalCameraMgr 约定一致（W9）', () => {
+    const payload = toWirePayload(createOrbitCamera().get());
+
+    // 引擎 OrbitCameraModel.Default：yaw = 45°、pitch = -20°（俯角，负值=相机在目标上方）、
+    // distance = 2.5 m、target = (0, 0, 0.8)
+    expect(Object.keys(payload).sort()).toEqual(['distance', 'pitch', 'target', 'yaw']);
+    expect(payload.yaw).toBeCloseTo((45 * Math.PI) / 180, 12);
+    expect(payload.pitch).toBeCloseTo((-20 * Math.PI) / 180, 12);
+    expect(payload.distance).toBe(2.5);
+    expect(payload.target).toEqual([0, 0, 0.8]);
+  });
 });
 
 describe('相机下发合并（M11 §2：≥50 ms 合并 + 同值去重）', () => {
@@ -199,5 +211,24 @@ describe('相机下发合并（M11 §2：≥50 ms 合并 + 同值去重）', () 
     vi.advanceTimersByTime(EXPECTATION_MERGE_MS);
 
     expect(sent).toHaveLength(0);
+  });
+
+  it('引擎回执 ok=false（如 ERR-R5-002）不记为已下发：同一视角可再次请求重发', async () => {
+    const camera = createOrbitCamera();
+    const { sync, sent, resolveInFlight } = harness();
+
+    sync.request(camera.get());
+    vi.advanceTimersByTime(EXPECTATION_MERGE_MS);
+    expect(sent).toHaveLength(1);
+
+    resolveInFlight(false);
+    await sync.flush();
+
+    // 同值再次请求：若失败被误记为已发送，这里会被同值去重挡住
+    sync.request(camera.get());
+    vi.advanceTimersByTime(EXPECTATION_MERGE_MS);
+
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
   });
 });

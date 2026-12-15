@@ -1,8 +1,9 @@
 /**
- * 启动三态视图（M10 §10：`idle → loading(进度) → ready`，失败走 fatal）。
+ * 启动视图（M10 §10：`idle → loading(产物进度) → booting（引擎启动链）→ ready`，失败走 fatal）。
  *
  * 三条纪律：
- * 1. 就绪唯一判据是 `boot.ready`（FR-M10-09），Web 不自行推断；
+ * 1. 就绪唯一判据是 `boot.ready`（FR-M10-09），Web 不自行推断；阶段 R 起引擎实例创建
+ *    （`createUnityInstance` 返回）只进入 `booting`，仍要等 `0_Setup` 启动链完成后的 `boot.ready`；
  * 2. 失败路径**不得停留在加载遮罩**：fatal 一定给出原因清单与重试入口；
  * 3. fatal 文案要能定位（WebGL 2.0 缺失 / 构建产物 404 / 桥缺失），不白屏。
  */
@@ -58,7 +59,7 @@ export function createBootScreen(options: BootScreenOptions = {}): BootScreenVie
   const loadingText = h('p', { class: 'boot-msg', text: '正在加载 WebGL 引擎与构建产物…' });
   const loadingHint = h('p', {
     class: 'u-muted',
-    text: 'idle → loading（进度）→ ready；失败不留停在遮罩',
+    text: 'idle → loading（产物进度）→ booting（引擎启动链）→ ready；失败不留停在遮罩',
   });
   const skeleton = h('div', { class: 'u-stack' }, [
     h('div', { class: 'skeleton', style: { width: '80%' } }),
@@ -161,11 +162,17 @@ export function createBootScreen(options: BootScreenOptions = {}): BootScreenVie
     }
 
     const progress = Math.min(1, Math.max(0, input.progress ?? 0));
-    title.textContent = input.status === 'idle' ? '准备加载' : '加载中';
+    const isBooting = input.status === 'booting';
+    title.textContent = input.status === 'idle' ? '准备加载' : isBooting ? '引擎启动中' : '加载中';
     badge.textContent = `boot — ${input.status}`;
     dot.className = 'status-dot status-dot--brand';
-    progressFill.style.width = `${Math.round(progress * 100)}%`;
-    setText(loadingText, `正在加载 WebGL 引擎与构建产物… ${formatPercent(progress, 0)}`);
+    progressFill.style.width = `${Math.round((isBooting ? 1 : progress) * 100)}%`;
+    setText(
+      loadingText,
+      isBooting
+        ? '引擎实例已创建，正在装载 Addressables 资产与初始工况…（等待 boot.ready）'
+        : `正在加载 WebGL 引擎与构建产物… ${formatPercent(progress, 0)}`,
+    );
   };
 
   return {
