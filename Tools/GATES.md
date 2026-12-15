@@ -76,7 +76,7 @@ node tests/webgl-main-path.cjs
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Phase 1（W1–W4） | 见 PR #158 | 见 PR #158 | 见 PR #158 | 通过 | 通过 | 未运行 | PR #158 / issue #143–#146 |
 | Phase 2（W5–W8） | 281 total / 279 passed / 0 failed / 2 skipped | 7/7 passed | 209 passed | 通过 | 7 bundles OK | 未运行 | PR #159 / issue #147–#150 |
-| Phase 3（W9–W12） | 见最终验收报告（W12） | 见最终验收报告（W12） | 见最终验收报告（W12） | 见最终验收报告（W12） | 见最终验收报告（W12） | 见最终验收报告（W12） | PR（W9–W12）/ issue #151–#154 |
+| Phase 3（W9–W12） | 286 total / 284 passed / 0 failed / 2 skipped（既有 Explicit 探针） | 9/9 passed | typecheck exit 0；Vitest 226 passed；build exit 0 | contract 36 messages OK；links broken=0 | 2 roots / 7 bundles HTTP + SHA-256 OK（2026-12-15 重建 WebGL 后复跑） | 9/9 passed（loading→booting→ready、camera.set ok、sim.step ok、CSV 导出；2026-12-15 重建 WebGL 后复跑） | PR #160/#161/#162 + W12 PR；issue #151–#154 |
 
 ## 6. 不得做
 

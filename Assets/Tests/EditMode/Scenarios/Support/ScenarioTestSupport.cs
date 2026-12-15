@@ -33,12 +33,39 @@ namespace RoboSim.Tests.EditMode.Scenarios.Support
         public static ScenarioConfig LoadScenario(string scenarioId)
         {
             string path = ProjectPath($"Assets/Scenarios/{scenarioId}/scenario.json");
-            Result<ScenarioConfig> result = new ScenarioConfigLoader().Load(path);
+            Result<ScenarioConfig> result = LoadScenarioFile(path);
             if (!result.IsSuccess)
             {
                 throw new InvalidOperationException($"{result.ErrorCode}: {result.Message}");
             }
             return result.Value;
+        }
+
+        /// <summary>
+        /// Test-only synchronous scenario file reader (W12): mirrors the removed runtime
+        /// <c>ScenarioConfigLoader.Load(path)</c> helper on top of the retained
+        /// <c>LoadFromJson(json, baseDirectory)</c> entry.
+        /// </summary>
+        /// <param name="path">Absolute scenario.json path.</param>
+        /// <returns>Parsed configuration or a validation failure.</returns>
+        public static Result<ScenarioConfig> LoadScenarioFile(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                return Result<ScenarioConfig>.Fail(RoboSim.Core.Diagnostics.ErrorCodes.M1ConfigInvalid,
+                    $"Scenario file not found: {path}");
+            }
+
+            try
+            {
+                string json = File.ReadAllText(path);
+                return new ScenarioConfigLoader().LoadFromJson(json, Path.GetDirectoryName(path));
+            }
+            catch (Exception exception)
+            {
+                return Result<ScenarioConfig>.Fail(RoboSim.Core.Diagnostics.ErrorCodes.M1ConfigInvalid,
+                    $"Scenario file cannot be read: {exception.Message}");
+            }
         }
 
         /// <summary>Creates a real-model instance with no collision world.</summary>

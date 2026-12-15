@@ -17,7 +17,8 @@
 `BridgeBehaviour` / `BootConfig`，**不再使用 `GameObject.Find("Bridge")`**，也没有静态 `Instance` 或反射创建。
 
 `Assets/Resources/MainCamera.prefab` = `Camera` + `AudioListener` + `CinemachineBrain`，由
-`GlobalCameraMgr` 在初始化时实例化到 `Manager` 下（随 `DontDestroyOnLoad` 跨场景保留）。
+`GlobalCameraMgr` 在初始化时直接 `Resources.Load<GameObject>("MainCamera")` 解析并实例化到
+`Manager` 下（随 `DontDestroyOnLoad` 跨场景保留）；`Manager.prefab` 上不再保存冗余的相机预制体引用。
 
 重建预制体 / 场景（幂等）：
 
@@ -25,8 +26,8 @@
 RoboSim.EditorTools.StageRAssetsBuilder.BuildBootAssets()
 ```
 
-该构建器同时把 `EditorBuildSettings` 的首个场景切为 `0_Setup`、`1_MainContent` 第二，并将旧
-`SampleScene` 在构建设置中禁用（文件保留，W12 才清理）。
+该构建器同时把 `EditorBuildSettings` 的首个场景切为 `0_Setup`、`1_MainContent` 第二。W12 已删除旧
+`SampleScene.scene` 与其构建条目，构建列表现在只有 `0_Setup`、`1_MainContent`。
 
 ## 2. W5 相机（`App/Camera`、`App/Managers/Camera`）
 
@@ -99,3 +100,10 @@ RoboSim.EditorTools.StageRAssetsBuilder.BuildBootAssets()
 
 - #142（`scenario.load` 在 WebGL 的同步 program 读取）与 #155（`focus.object` / `interact.pick` /
   `waypoint.*` / `step.jump` ack-only）按计划不在本轮修复。
+
+## 7. W12 旧入口清理说明
+
+- 删除 `Assets/Scripts/Unity/AsyncTextLoader.cs`（无引用）：运行时文本读取统一经 `GlobalDataMgr`（`UnityWebRequest` 异步）。
+- 删除 `ScenarioConfigLoader.Load(string path)` 同步读盘重载：运行时只保留 `LoadFromJson(json, baseDirectory)`，由 `ScenarioController` 经 `GlobalDataMgr` 异步取文本后调用；编辑器工具用 `Assets/Editor/ScenarioConfigFile.cs`，EditMode 测试用 `ScenarioTestSupport.LoadScenarioFile(path)`（两者都只是对 `LoadFromJson` 的测试/编辑器侧文件读取便捷封装，不进入运行时/WebGL 路径）。
+- 删除旧 `SampleScene.scene`（原 `SimulationBootstrap` 入口场景）及其 `.meta`、`EditorBuildSettings` 条目与构建器的禁用分支；`RobotPreview.scene` 保留为机型预览资产（不在构建列表）。
+- `GameObject.Find("Bridge")` 在运行时已无调用（仅注释中说明禁止）；编辑器 `FactoryBuilder` 内的 `GameObject.Find` 是场景装配工具，不参与运行时接线。

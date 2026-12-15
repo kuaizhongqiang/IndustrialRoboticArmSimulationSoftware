@@ -12,37 +12,16 @@ using CorePose = RoboSim.Core.Numerics.Pose;
 
 namespace RoboSim.App.Scenarios
 {
-    /// <summary>Loads <c>scenario.json</c>; file positions use millimetres and degrees.</summary>
+    /// <summary>
+    /// Parses <c>scenario.json</c> text; file positions use millimetres and degrees. Stage-R W12:
+    /// runtime callers read JSON asynchronously through <c>GlobalDataMgr</c> and call
+    /// <see cref="LoadFromJson(string, string)"/>; the legacy synchronous file overload was removed
+    /// from this runtime assembly. Editor tooling and tests use their own local file helpers.
+    /// </summary>
     public sealed class ScenarioConfigLoader
     {
         private const string SupportedSchema = "1.0";
         private const double RadiansPerDegree = Math.PI / 180d;
-
-        /// <summary>Loads a scenario configuration from a file.</summary>
-        public Result<ScenarioConfig> Load(string path)
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                return Result<ScenarioConfig>.Fail(ErrorCodes.M1ConfigInvalid,
-                    $"Scenario file not found: {path}");
-            }
-
-            try
-            {
-                string json = File.ReadAllText(path);
-                Result<ScenarioConfig> result = LoadFromJson(json);
-                if (result.IsSuccess)
-                {
-                    ResolveRelativePaths(result.Value, Path.GetDirectoryName(path));
-                }
-                return result;
-            }
-            catch (Exception exception)
-            {
-                return Result<ScenarioConfig>.Fail(ErrorCodes.M1ConfigInvalid,
-                    $"Scenario file cannot be read: {exception.Message}");
-            }
-        }
 
         /// <summary>
         /// Loads a scenario configuration from JSON text read asynchronously (W7) and resolves its
