@@ -6,10 +6,11 @@ using RoboSim.World.Simulation.Abstractions;
 using UnityEngine;
 using CorePose = RoboSim.Core.Numerics.Pose;
 
-namespace RoboSim.App
+namespace RoboSim.App.Presentation
 {
     /// <summary>
-    /// Render-side robot view (P-02 / O-2). In LateUpdate it interpolates in joint space between
+    /// Render-side robot view (P-02 / O-2), relocated to the Presentation layer in W7. In
+    /// LateUpdate it interpolates in joint space between
     /// <see cref="ISimulatedBody.PreviousJoints"/> and current joints using
     /// <see cref="ISimulationClock.RenderAlpha"/>, runs one FK, and writes the resulting link poses
     /// to the engine Transforms. One FK per rendered frame regardless of sub-step count; float is

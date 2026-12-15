@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using RoboSim.Bridge.Generated;
@@ -30,6 +31,7 @@ namespace RoboSim.Bridge
         private BridgeEmitter _emitter;
         private IBridgeTransport _transport;
         private Func<int, RobotLimitsPayload?> _robotLimitsProvider;
+        private Coroutine _flushRoutine;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         private bool _bridgeMissingReported;
@@ -127,8 +129,9 @@ namespace RoboSim.Bridge
 
             EnsureInitialized();
             _transport = transport;
+            DetachEmitter();
             _emitter = new BridgeEmitter(_transport, _stats);
-            _hub.AttachEmitter(_emitter);
+            AttachEmitter();
         }
 
         /// <summary>
@@ -176,10 +179,99 @@ namespace RoboSim.Bridge
             PublishRobotLimits();
         }
 
-        private void Update()
+        private void OnEnable()
         {
-            // Sends only envelopes whose merge window elapsed; no per-frame unconditional emission.
-            _emitter.FlushDue();
+            // W8: merged streams are flushed by a coroutine scheduled from BridgeEmitter's
+            // PendingScheduled event; there is no Update polling on the bridge at all.
+            if (_emitter != null && _emitter.PendingTypeCount > 0)
+            {
+                EnsureFlushScheduled();
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_flushRoutine != null)
+            {
+                StopCoroutine(_flushRoutine);
+                _flushRoutine = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            DetachEmitter();
+        }
+
+        private void AttachEmitter()
+        {
+            if (_emitter == null)
+            {
+                return;
+            }
+
+            _emitter.PendingScheduled += EnsureFlushScheduled;
+            _hub.AttachEmitter(_emitter);
+        }
+
+        private void DetachEmitter()
+        {
+            if (_emitter == null)
+            {
+                return;
+            }
+
+            _emitter.PendingScheduled -= EnsureFlushScheduled;
+            if (_flushRoutine != null)
+            {
+                StopCoroutine(_flushRoutine);
+                _flushRoutine = null;
+            }
+        }
+
+        private void EnsureFlushScheduled()
+        {
+            if (_flushRoutine != null || _emitter == null || !isActiveAndEnabled)
+            {
+                return;
+            }
+
+            _flushRoutine = StartCoroutine(FlushDueRoutine());
+        }
+
+        /// <summary>
+        /// Sends queued merged streams once their ≥ 50 ms window elapses. The coroutine sleeps on
+        /// <see cref="WaitForSecondsRealtime"/> (unscaled: pausing the simulation never drops
+        /// events) and exits as soon as nothing is pending.
+        /// </summary>
+        private IEnumerator FlushDueRoutine()
+        {
+            while (true)
+            {
+                double? delay = _emitter != null ? _emitter.SecondsUntilNextDue() : null;
+                if (!delay.HasValue)
+                {
+                    break;
+                }
+
+                if (delay.Value > 0d)
+                {
+                    yield return new WaitForSecondsRealtime((float)delay.Value);
+                }
+                else
+                {
+                    yield return null;
+                }
+
+                if (_emitter == null)
+                {
+                    break;
+                }
+
+                _emitter.FlushDue();
+            }
+
+            _flushRoutine = null;
         }
 
         /// <summary>
@@ -218,7 +310,7 @@ namespace RoboSim.Bridge
             _hub = new BridgeHub(_stats);
             _transport = WebGLBridgeTransport.Create();
             _emitter = new BridgeEmitter(_transport, _stats);
-            _hub.AttachEmitter(_emitter);
+            AttachEmitter();
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RoboSim.App.Camera;
 using RoboSim.App.Bootstrap;
 using RoboSim.Bridge;
 using RoboSim.Bridge.Generated;
@@ -32,11 +33,15 @@ namespace RoboSim.App
         private readonly IRobotInstance _robot;
         private readonly Action<string> _scenarioLoader;
         private readonly Func<double> _nowSeconds;
+        private readonly ICameraOrbitTarget _camera;
         private readonly List<IDisposable> _subscriptions = new List<IDisposable>();
         private string _scenarioId = string.Empty;
         private int _scenarioRobotId = -1;
         private double _lastSnapshotSeconds = double.NegativeInfinity;
         private int _stepCount;
+
+        /// <summary>Error code when <c>camera.set</c> cannot be applied (camera rig unavailable or parameters invalid).</summary>
+        public const string CameraRejectedCode = "ERR-R5-002";
 
         /// <summary>Wires the adapter. Construct with the composition root's dependencies.</summary>
         public SimulationBridgeAdapter(
@@ -45,7 +50,8 @@ namespace RoboSim.App
             IBridgeEmitter emitter,
             IRobotInstance robot,
             Action<string> scenarioLoader,
-            Func<double> nowSeconds = null)
+            Func<double> nowSeconds = null,
+            ICameraOrbitTarget camera = null)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _hub = hub ?? throw new ArgumentNullException(nameof(hub));
@@ -53,19 +59,38 @@ namespace RoboSim.App
             _robot = robot;
             _scenarioLoader = scenarioLoader;
             _nowSeconds = nowSeconds ?? DefaultNow;
+            _camera = camera;
         }
 
         /// <summary>Registers all command handlers and event subscriptions. Idempotent.</summary>
         public void Wire()
         {
-            _hub.AttachEmitter(_emitter);
+            // The bridge owns the current emitter (SetTransport may replace it at any time); only
+            // adopt the constructor emitter when the hub has none yet (headless tests).
+            if (_hub.Emitter == null)
+            {
+                _hub.AttachEmitter(_emitter);
+            }
+
             _hub.MarkHandshakeComplete();
 
             Register(SimResumeType, SimPauseType, SimStepType, SimResetType,
                 JogStartType, JogStopType, ProgramPlayType, ProgramPauseType,
                 ProgramStopType, ProgramStepType, WaypointRecordType, WaypointRenameType,
                 WaypointDeleteType, WaypointMoveType, ScenarioLoadType, TelemetryExportType,
-                CameraSetType, FocusObjectType, InteractPickType, StepJumpType);
+                FocusObjectType, InteractPickType, StepJumpType);
+
+            // W5/Q25: camera.set is a real orbit position intent mapped onto the Cinemachine
+            // virtual camera, applied immediately (presentation state, not simulation state).
+            // Only when no camera service is injected does the legacy acknowledged no-op remain.
+            if (_camera != null)
+            {
+                _hub.RegisterCommand(CameraSetType, HandleCameraSet);
+            }
+            else
+            {
+                Register(CameraSetType);
+            }
 
             _subscriptions.Add(_host.EventBus.Subscribe<SafetyViolationEvent>(OnSafetyViolation));
             _subscriptions.Add(_host.EventBus.Subscribe<ProgramFinishedEvent>(OnProgramFinished));
@@ -73,6 +98,8 @@ namespace RoboSim.App
             // Commands execute at the step boundary in FIFO order.
             _host.Scheduler.SetCommandExecutor(_host.CommandQueue, ExecuteCommand);
         }
+
+        private IBridgeEmitter ActiveEmitter => _hub.Emitter ?? _emitter;
 
         private const string SimResumeType = BridgeProtocol.SimResumeType;
         private const string SimPauseType = BridgeProtocol.SimPauseType;
@@ -185,10 +212,41 @@ namespace RoboSim.App
                 return TryExportTelemetry();
             }
 
-            // Waypoint / camera / focus / interact / step.jump are accepted and
+            // Waypoint / focus / interact / step.jump are accepted and
             // acknowledged; their domain effects are owned by their respective modules and are
             // deliberately no-ops here rather than fabricated state (AR-10 / P-27).
             return true;
+        }
+
+        /// <summary>
+        /// W5: applies a <c>camera.set {yaw, pitch, distance, target[3]}</c> command to the camera
+        /// service and returns an immediate command reply (validated before replying ok).
+        /// </summary>
+        private CommandResult HandleCameraSet(BridgeEnvelope envelope)
+        {
+            if (!BridgePayloadReader.TryCreate(envelope.PayloadJson, out BridgePayloadReader reader, out string parseError))
+            {
+                return CommandResult.Failure(envelope.Id, RoboSim.Core.Diagnostics.ErrorCodes.M11MalformedMessage,
+                    "Payload of 'camera.set' rejected: " + parseError + ".");
+            }
+
+            if (!reader.TryGetDouble("yaw", out double yaw) ||
+                !reader.TryGetDouble("pitch", out double pitch) ||
+                !reader.TryGetDouble("distance", out double distance) ||
+                !reader.TryGetDoubleArray("target", out double[] target) ||
+                target.Length != 3)
+            {
+                return CommandResult.Failure(envelope.Id, RoboSim.Core.Diagnostics.ErrorCodes.M11MalformedMessage,
+                    "Payload of 'camera.set' requires yaw, pitch, distance and target[3].");
+            }
+
+            if (_camera == null || !_camera.ApplyOrbit(yaw, pitch, distance, new Double3(target[0], target[1], target[2])))
+            {
+                return CommandResult.Failure(envelope.Id, CameraRejectedCode,
+                    "Orbit camera is unavailable or its parameters are invalid.");
+            }
+
+            return CommandResult.Success(envelope.Id);
         }
 
         /// <summary>
@@ -235,7 +293,7 @@ namespace RoboSim.App
                 int offset = index * TelemetryChunkBytes;
                 int length = System.Math.Min(TelemetryChunkBytes, document.Length - offset);
                 string base64 = Convert.ToBase64String(document, offset, length);
-                _emitter.EmitImmediate(BridgeProtocol.TelemetryDataType, new Dictionary<string, object>
+                ActiveEmitter.EmitImmediate(BridgeProtocol.TelemetryDataType, new Dictionary<string, object>
                 {
                     { "chunkIndex", index },
                     { "chunkCount", chunkCount },
@@ -249,7 +307,7 @@ namespace RoboSim.App
         /// <summary>Publishes boot.ready. Called by the composition root after model + scenario ready.</summary>
         public void PublishBootReady()
         {
-            _emitter.EmitImmediate(BridgeProtocol.BootReadyType, new Dictionary<string, object>());
+            ActiveEmitter.EmitImmediate(BridgeProtocol.BootReadyType, new Dictionary<string, object>());
         }
 
         /// <summary>Publishes scenario.loaded with the real scenario id and robot id.</summary>
@@ -257,7 +315,7 @@ namespace RoboSim.App
         {
             _scenarioId = scenarioId ?? string.Empty;
             _scenarioRobotId = robotId;
-            _emitter.EmitImmediate(BridgeProtocol.ScenarioLoadedType, new Dictionary<string, object>
+            ActiveEmitter.EmitImmediate(BridgeProtocol.ScenarioLoadedType, new Dictionary<string, object>
             {
                 { "scenarioId", _scenarioId },
                 { "robotId", robotId },
@@ -302,7 +360,7 @@ namespace RoboSim.App
             }
 
             BridgeStats stats = _hub.Stats;
-            _emitter.Emit(BridgeProtocol.StateSnapshotType, new Dictionary<string, object>
+            ActiveEmitter.Emit(BridgeProtocol.StateSnapshotType, new Dictionary<string, object>
             {
                 { "phase", _host.Clock.State.ToString().ToLowerInvariant() },
                 { "frameIndex", _host.Clock.FrameIndex },
@@ -368,7 +426,7 @@ namespace RoboSim.App
 
         private void OnSafetyViolation(SafetyViolationEvent e)
         {
-            _emitter.Emit(BridgeProtocol.AlertRaiseType, new Dictionary<string, object>
+            ActiveEmitter.Emit(BridgeProtocol.AlertRaiseType, new Dictionary<string, object>
             {
                 { "code", "ERR-M6-003" },
                 { "severity", "error" },
@@ -378,7 +436,7 @@ namespace RoboSim.App
 
         private void OnProgramFinished(ProgramFinishedEvent e)
         {
-            _emitter.Emit(BridgeProtocol.AlertRaiseType, new Dictionary<string, object>
+            ActiveEmitter.Emit(BridgeProtocol.AlertRaiseType, new Dictionary<string, object>
             {
                 { "code", "program.finished" },
                 { "severity", "info" },
