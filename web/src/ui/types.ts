@@ -8,8 +8,11 @@
  * bridge。
  */
 
-/** 视图状态（M10 §10：idle → loading → ready / fatal；其余为降级分支展示态）。 */
-export type ViewStatus = 'idle' | 'loading' | 'ready' | 'fatal';
+/**
+ * 视图状态（M10 §10 + 阶段 R：idle → loading（产物）→ booting（引擎启动链）→ ready / fatal；
+ * 其余为降级分支展示态）。业务视图只关心是否 `ready`，booting 与 loading 同样禁用命令。
+ */
+export type ViewStatus = 'idle' | 'loading' | 'booting' | 'ready' | 'fatal';
 
 /** 面板附加呈现态：断桥、滞回、降级、只读（不改变命令能力，只改视觉与文案）。 */
 export type PanelTone = 'normal' | 'offline' | 'stale' | 'degraded' | 'locked';

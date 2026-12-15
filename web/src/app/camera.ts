@@ -1,6 +1,13 @@
 /**
  * 轨道相机（M10 §4）：视角是「看的人」的意图，属表现层状态，由前端计算后
- * 经 `camera.set` 下发给引擎。
+ * 经 `camera.set {yaw,pitch,distance,target}` 下发给引擎（阶段 R / W5 起由
+ * `GlobalCameraMgr` 映射到 Cinemachine `orbit` 虚拟相机，是真实位置控制而非 no-op）。
+ *
+ * 约定与引擎 `Assets/Scripts/App/Camera/OrbitCameraModel.cs` 对齐（W9 锁定，改动需两端同批）：
+ * - 页面内部：yawDeg / pitchDeg 单位 deg，distanceM / targetM 单位 m，Z-up 右手系；
+ * - 下发：yaw/pitch 转 rad，distance/target 保持 m（AR-11）；
+ * - `pitch` 是俯角，负值表示相机位于目标上方；`yaw = 0` 时相机在目标 +X 侧；
+ * - 限位（表现层常量）：|pitch| ≤ 89°、distance ∈ [0.2, 10] m；引擎侧同样夹值校验。
  *
  * 职责拆分（便于纯逻辑测试）：
  * - `createOrbitCamera`：纯状态与运算（yaw/pitch/distance/target + 限位）；
@@ -158,13 +165,22 @@ export function createCameraSync(options: CameraSyncOptions): CameraSync {
     const payload = pending;
     pending = null;
     pendingKey = '';
-    lastSentKey = keyOf(payload);
+    const key = keyOf(payload);
     inFlight = true;
+    let accepted = false;
     try {
-      await options.send(payload);
+      const result = await options.send(payload);
+      accepted = result.ok === true;
     } catch {
       // 相机属表现层：发送失败不打断主循环，也不弹错（下次交互会再发）
     } finally {
+      // 引擎显式拒绝（如 ERR-R5-002：轨道机位暂不可用）或发送失败时**不**记为已下发，
+      // 否则同一视角在下次交互/重连时会被同值去重永久挡住。
+      if (accepted) {
+        lastSentKey = key;
+      } else if (lastSentKey === key) {
+        lastSentKey = '';
+      }
       inFlight = false;
       if (!disposed && pending !== null) {
         schedule();

@@ -17,6 +17,7 @@ describe('SessionStore 状态迁移', () => {
     expect(initial.fatal).toBeNull();
     expect(initial.loadingTimedOut).toBe(false);
     expect(initial.bridge).toEqual({ sent: 0, dropped: 0, malformed: 0, unknown: 0, unattached: 0 });
+    expect(initial.scenario).toEqual({ scenarioId: null, robotId: null });
   });
 
   it('set 浅合并补丁，未提及字段保持不变', () => {

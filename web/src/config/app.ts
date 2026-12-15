@@ -44,6 +44,9 @@ export const MAX_PIXEL_RATIO = 2;
 /**
  * 相机默认视角（M10 §4：yaw/pitch/distance/target 由前端计算）。
  * 角度用 deg、长度用 m —— 与 AR-11「引擎内部 rad/m，导出边界转 deg/mm」一致。
+ *
+ * 与引擎 `Assets/Scripts/App/Camera/OrbitCameraModel.Default` 逐字段一致（W5/W9 约定）：
+ * `pitchDeg` 为俯角，负值表示相机位于目标上方；`yawDeg = 0` 时相机在目标 +X 侧。
  */
 export const CAMERA_DEFAULT = {
   yawDeg: 45,
@@ -52,7 +55,10 @@ export const CAMERA_DEFAULT = {
   targetM: [0, 0, 0.8],
 } as const;
 
-/** 轨道相机限位（M10 §4：镜头不做翻转、不过度拉近/拉远）。 */
+/**
+ * 轨道相机限位（M10 §4：镜头不做翻转、不过度拉近/拉远）。
+ * 与引擎 `OrbitCameraLimits`（±89°、0.2–10 m）一致；两端都夹值，页面先夹避免下发抖动。
+ */
 export const CAMERA_LIMITS = {
   /** 俯仰上限：±89°，避免万向锁与画面翻转。 */
   maxPitchDeg: 89,

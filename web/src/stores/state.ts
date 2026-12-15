@@ -8,8 +8,27 @@
  */
 import { ALERT_BUFFER_MAX } from '../config/app';
 
-/** 页面阶段（M10 §10：idle → loading → ready / fatal）。 */
-export type SessionStatus = 'idle' | 'loading' | 'ready' | 'fatal';
+/**
+ * 页面阶段（M10 §10 + 阶段 R 引擎外壳）：
+ * `idle → loading（WebGL 产物下载）→ booting（引擎实例已创建，0_Setup 启动链运行中：
+ * Addressables 资产 / StreamingAssets 配置 / 初始工况）→ ready（唯一判据 boot.ready）/ fatal`。
+ */
+export type SessionStatus = 'idle' | 'loading' | 'booting' | 'ready' | 'fatal';
+
+/**
+ * 引擎侧当前生效的工况上下文（来自 `scenario.loaded` 事实）。
+ * `robotId` 是引擎机器人实例 id（契约 int），限位表的新旧判定以它为准。
+ */
+export interface ScenarioContext {
+  readonly scenarioId: string | null;
+  readonly robotId: number | null;
+}
+
+/** 初始工况上下文：尚未收到合法 `scenario.loaded`。 */
+export const EMPTY_SCENARIO_CONTEXT: ScenarioContext = {
+  scenarioId: null,
+  robotId: null,
+};
 
 /**
  * 桥链路状态（M10 §10 降级分支的**状态位**，渲染由视图层负责）：
@@ -108,6 +127,8 @@ export interface SessionState {
   readonly fatal: FatalState | null;
   /** 加载超时（>60 s）：允许继续等待或重试，不禁用画布（M10 §10）。 */
   readonly loadingTimedOut: boolean;
+  /** 当前生效的工况上下文（`scenario.loaded` 事实，供限位判定与后续视图使用）。 */
+  readonly scenario: ScenarioContext;
 }
 
 /** 单一状态源（M10 §2）。 */
@@ -144,6 +165,7 @@ export function createInitialState(): SessionState {
     stale: false,
     fatal: null,
     loadingTimedOut: false,
+    scenario: EMPTY_SCENARIO_CONTEXT,
   };
 }
 

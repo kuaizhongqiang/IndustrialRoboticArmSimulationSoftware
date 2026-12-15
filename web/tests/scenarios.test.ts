@@ -12,6 +12,7 @@ import {
   applyScenarioLoaded,
   beginScenarioLoad,
   canLoadScenario,
+  clearScenarioLoaded,
   completeScenarioLoad,
   failScenarioLoad,
   findScenario,
@@ -19,6 +20,7 @@ import {
   isScenarioId,
   readLoadedRobotId,
   readLoadedScenarioId,
+  readRawScenarioId,
   scenarioElapsedMs,
   type ScenarioBoard,
   type ScenarioId,
@@ -200,6 +202,33 @@ describe('scenarioElapsedMs 耗时', () => {
     const loading = beginScenarioLoad(initialScenarioBoard(), 'Welding', 1000);
     expect(scenarioElapsedMs(loading, 'Welding', 2500)).toBe(1500);
     expect(scenarioElapsedMs(loading, 'Welding', 500)).toBe(0);
+  });
+});
+
+describe('引擎「当前无生效工况」事实（scenarioId 为空串）', () => {
+  it('readRawScenarioId 读原始字符串：空串合法，非字符串/缺字段为 null', () => {
+    expect(readRawScenarioId({ scenarioId: '', robotId: 1 })).toBe('');
+    expect(readRawScenarioId({ scenarioId: 'Welding', robotId: 1 })).toBe('Welding');
+    expect(readRawScenarioId({ scenarioId: 5, robotId: 1 })).toBeNull();
+    expect(readRawScenarioId({ robotId: 1 })).toBeNull();
+    expect(readRawScenarioId(null)).toBeNull();
+  });
+
+  it('clearScenarioLoaded 把已载入工况退回未载入，初始面板原样返回（幂等）', () => {
+    const initial = initialScenarioBoard();
+    expect(clearScenarioLoaded(initial)).toBe(initial);
+
+    const loaded = applyScenarioLoaded(initial, 'PickAndPlace');
+    const cleared = clearScenarioLoaded(loaded);
+    expect(cleared.activeId).toBeNull();
+    expect(cleared.inFlightId).toBeNull();
+    expect(cleared.slots.PickAndPlace.phase).toBe('idle');
+    expect(clearScenarioLoaded(cleared)).toBe(cleared);
+  });
+
+  it('有载入在飞时，空的 scenario.loaded 视为迟到不打断在飞载入', () => {
+    const loading = beginScenarioLoad(initialScenarioBoard(), 'Welding', 0);
+    expect(clearScenarioLoaded(loading)).toBe(loading);
   });
 });
 

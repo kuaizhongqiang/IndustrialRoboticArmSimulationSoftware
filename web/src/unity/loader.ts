@@ -4,6 +4,9 @@
  * 职责边界：
  * - 只负责「把 `<canvas>` 交给 `createUnityInstance`」与尺寸/像素比/失焦处理，
  *   **不做**仿真计算、不写业务文案；
+ * - 阶段 R 起 `createUnityInstance` 返回只表示引擎实例已创建（`onInstanceCreated`），
+ *   之后 `0_Setup` 启动链（Addressables / StreamingAssets / 初始工况）仍在运行，
+ *   页面就绪唯一判据仍是桥事实 `boot.ready`（由 `UnitySession` 消费）；
  * - 失败一律走 fatal 回调（WebGL 2.0 缺失 / 产物 404 / 加载超时），
  *   不允许失败后停留在加载遮罩（M10 §10「禁止」条款）；
  * - 尺寸变化用 `ResizeObserver` 防抖 100 ms，像素比 `min(dpr, 2)`。
@@ -56,9 +59,13 @@ export interface UnityLoaderOptions {
   readonly build?: Partial<UnityBuildPaths>;
   readonly loadTimeoutMs?: number;
   readonly resizeDebounceMs?: number;
-  /** 加载进度 0–1（写入 SessionStore.progress）。 */
+  /** 产物下载进度 0–1（写入 SessionStore.progress）。 */
   readonly onProgress?: (progress: number) => void;
-  readonly onReady?: (instance: UnityInstanceLike) => void;
+  /**
+   * 引擎实例已创建并接管画布（不等于就绪：此后引擎仍在跑 0_Setup 启动链，等 `boot.ready`）。
+   * 回传实例供桥宿主取得 `SendMessage` 目标。
+   */
+  readonly onInstanceCreated?: (instance: UnityInstanceLike) => void;
   /** 致命失败（页面显示 fatal 页，不白屏）。 */
   readonly onFatal?: (fatal: FatalState) => void;
   /** 加载超时：提示可继续等待或重试，**不禁用画布**。 */
@@ -278,7 +285,7 @@ export function createUnityLoader(options: UnityLoaderOptions): UnityLoader {
         clearLoadTimer();
         applyCanvasSize();
         bindViewport();
-        options.onReady?.(instance);
+        options.onInstanceCreated?.(instance);
         return instance;
       } catch (error) {
         clearLoadTimer();

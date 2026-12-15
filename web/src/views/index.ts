@@ -69,6 +69,7 @@ export {
   SCENARIO_LOAD_TIMEOUT_MS,
   initialScenarioBoard,
   canLoadScenario,
+  clearScenarioLoaded,
 } from './scenarios';
 export type {
   ScenarioView,
