@@ -78,3 +78,16 @@ RESULT|<名>|tris_in=..|tris_out=..|verts=<焊接前>-><焊接后>|edges=..|boun
 ```
 
 `boundary` 超过 `max(50, 边数 2%)` 时会打印 `WARN`，提示可能破面。
+
+## 阶段 R：Addressables / WebGL 构建与门禁
+
+| 脚本 | 职责 |
+| --- | --- |
+| `Tools/build-webgl.mjs` | 以 batchmode 调用 Tuanjie 执行 `RoboSim.EditorTools.RoboSimWebGLBuilder.BuildAll`：构建 Addressables 内容（local，WebGL 目标）→ 构建 WebGL Player → 暂存到 `web/assets/WebGL` → 运行下方门禁。要求构建时没有别的编辑器实例占用本工程；可用 `--editor <Tuanjie.exe>` 或 `TUANJIE_EDITOR` 指定编辑器。 |
+| `Tools/verify-addressables-build.mjs` | 校验 `BuildTools/WebGL` 与 `web/assets/WebGL`：`StreamingAssets/aa/WebGL/catalog.json` + `settings.json`（`m_DisableCatalogUpdateOnStart=true`、主 catalog 为本地 RuntimePath）、catalog 引用的全部 `.bundle` 存在且非空、五个地址条目（robots/scenarios/environments）在 `AddressableAssetSettings.asset` 中、WebGL Player 文件非空；并启动临时 127.0.0.1 HTTP 服务逐个 GET catalog / settings / 每个 bundle，比对字节数与 SHA-256。 |
+| `Tools/verify-contract.mjs` | 桥契约生成物一致性门禁（既有）。 |
+| `Tools/check-links.mjs` | 文档相对链接与锚点门禁（既有）。 |
+
+编辑器内等价入口（Tuanjie 菜单）：`RoboSim/Build/Configure Addressables`、`RoboSim/Build/Build Addressables Content`、`RoboSim/Build/Build WebGL Player`、`RoboSim/Build/Stage R - Rebuild Boot Assets`。实现见 `Assets/Editor/BuildPipeline/RoboSimWebGLBuilder.cs` 与 `StageRAssetsBuilder.cs`。
+
+Addressables 采用默认 `Default` profile 的 Local 变量：`Local.BuildPath = [Addressables.BuildPath]/[BuildTarget]`（`Library/com.unity.addressables/aa/WebGL`），`Local.LoadPath = {Addressables.RuntimePath}/[BuildTarget]`（随 Player 进入 `StreamingAssets/aa/WebGL`）；`BuildRemoteCatalog = false`、`DisableCatalogUpdateOnStartup = true`，本轮不做热更/内容更新（Q27）。将来切 remote 时改 profile 的 `Remote.LoadPath` 并启用 remote catalog 即可，无需改业务代码。分组：`Robots`（`robots/irb1200`、`robots/irb2600`）、`Scenarios`（`scenarios/pickandplace`、`scenarios/welding`、`scenarios/palletizing`）、`Environment`（`environments/factory` → `Assets/Scenes/RobotPreview.scene`）。小配置 JSON 继续放 `Assets/StreamingAssets/Robots|Scenarios`（随 Player 输出，不进 AA）。

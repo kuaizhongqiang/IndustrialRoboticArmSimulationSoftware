@@ -7,11 +7,12 @@ namespace RoboSim.World.Collision
     /// Deterministic robotId to collision-slot map. Slots are 0..3; the lowest free slot is
     /// allocated and released slots are recycled. robotId->slot is never derived arithmetically.
     /// </summary>
-    internal sealed class RobotLayerAllocator
+    public sealed class RobotLayerAllocator
     {
         private readonly int[] _robotIds = new int[CollisionLayers.RobotSlotCount];
 
-        internal RobotLayerAllocator()
+        /// <summary>Creates an allocator with all four slots free.</summary>
+        public RobotLayerAllocator()
         {
             for (int slot = 0; slot < _robotIds.Length; slot++)
             {
@@ -19,7 +20,8 @@ namespace RoboSim.World.Collision
             }
         }
 
-        internal bool TryAllocate(int robotId, out int slot)
+        /// <summary>Allocates the lowest free slot to <paramref name="robotId"/>.</summary>
+        public bool TryAllocate(int robotId, out int slot)
         {
             if (robotId <= 0)
             {
@@ -40,7 +42,8 @@ namespace RoboSim.World.Collision
             return false;
         }
 
-        internal void Release(int robotId)
+        /// <summary>Releases the slot owned by <paramref name="robotId"/>.</summary>
+        public void Release(int robotId)
         {
             for (int index = 0; index < _robotIds.Length; index++)
             {
@@ -52,7 +55,8 @@ namespace RoboSim.World.Collision
             }
         }
 
-        internal bool TryGetSlot(int robotId, out int slot)
+        /// <summary>Looks up the slot currently owned by <paramref name="robotId"/>.</summary>
+        public bool TryGetSlot(int robotId, out int slot)
         {
             for (int index = 0; index < _robotIds.Length; index++)
             {

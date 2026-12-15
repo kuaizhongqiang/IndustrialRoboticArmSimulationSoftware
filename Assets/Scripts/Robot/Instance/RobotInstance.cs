@@ -25,7 +25,7 @@ namespace RoboSim.Robot.Instance
         private readonly IKinematicsSolver _kinematics;
         private readonly IInverseDynamics _dynamics;
         private readonly Teaching.ProgramPlayer _programPlayer;
-        private readonly ICollisionWorld _collisionWorld;
+        private readonly ICollisionQuery _collisionWorld;
         private readonly ILogSink _log;
         private readonly CorePose[] _linkPoses = new CorePose[6];
         private readonly JointVector _initialJoints;
@@ -50,7 +50,7 @@ namespace RoboSim.Robot.Instance
             IKinematicsSolver kinematics,
             IMotionPlanner planner,
             IInverseDynamics dynamics,
-            ICollisionWorld collisionWorld,
+            ICollisionQuery collisionWorld,
             ISimulationEventBus events,
             ILogSink log = null,
             TeachingOptions options = null,

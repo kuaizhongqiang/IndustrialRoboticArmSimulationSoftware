@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Scenarios
+  m_EditorClassIdentifier: 
+  m_GroupName: Scenarios
+  m_Data:
+    m_SerializedData: []
+  m_GUID: 5cccf3123326a8b4ca4cf8d90f9e21ce
+  m_SerializeEntries:
+  - m_GUID: 8569049248171a940aa65ee8356c31f4
+    m_Address: scenarios/pickandplace
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - robosim.scenarios
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9c7f10694a67e124189008adfee1a309
+    m_Address: scenarios/palletizing
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - robosim.scenarios
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ef294e4cdce8a6043b0a263db5ed1ac1
+    m_Address: scenarios/welding
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - robosim.scenarios
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 2a4d4451780928b44a4c716b8116b86c, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 2e5cb5f3cac644643b9b2cfa1cae726f, type: 2}
+    - {fileID: 11400000, guid: 88af1f202d1e26d45b4dd6166cbd3b75, type: 2}

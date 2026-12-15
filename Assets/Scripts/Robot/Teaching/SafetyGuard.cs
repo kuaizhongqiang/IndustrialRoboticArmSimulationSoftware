@@ -20,7 +20,7 @@ namespace RoboSim.Robot.Teaching
         private const double CollisionToleranceMeters = 0d;
 
         private readonly IKinematicsSolver _kinematics;
-        private readonly ICollisionWorld _collisionWorld;
+        private readonly ICollisionQuery _collisionWorld;
         private readonly IRobotModel _model;
         private readonly int _robotId;
         private readonly CorePose[] _poseBuffer = new CorePose[6];
@@ -30,7 +30,7 @@ namespace RoboSim.Robot.Teaching
         /// <summary>Constructs a guard for one robot instance.</summary>
         public SafetyGuard(
             IKinematicsSolver kinematics,
-            ICollisionWorld collisionWorld,
+            ICollisionQuery collisionWorld,
             IRobotModel model,
             int robotId,
             ILogSink log)

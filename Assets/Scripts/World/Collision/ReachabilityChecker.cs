@@ -13,13 +13,13 @@ namespace RoboSim.World.Collision
     /// </summary>
     public sealed class ReachabilityChecker : IReachabilityChecker
     {
-        private readonly ICollisionWorld _collisionWorld;
+        private readonly ICollisionQuery _collisionWorld;
         private readonly IKinematicsSolver _kinematics;
         private readonly int _robotId;
         private readonly Pose[] _linkPoses = new Pose[6];
 
         /// <summary>Constructs a checker for one registered robot.</summary>
-        public ReachabilityChecker(ICollisionWorld collisionWorld, IKinematicsSolver kinematics, int robotId)
+        public ReachabilityChecker(ICollisionQuery collisionWorld, IKinematicsSolver kinematics, int robotId)
         {
             _collisionWorld = collisionWorld ?? throw new ArgumentNullException(nameof(collisionWorld));
             _kinematics = kinematics ?? throw new ArgumentNullException(nameof(kinematics));

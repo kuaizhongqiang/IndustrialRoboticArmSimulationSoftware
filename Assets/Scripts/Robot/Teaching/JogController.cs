@@ -23,7 +23,7 @@ namespace RoboSim.Robot.Teaching
 
         private readonly IRobotModel _model;
         private readonly IKinematicsSolver _kinematics;
-        private readonly ICollisionWorld _collisionWorld;
+        private readonly ICollisionQuery _collisionWorld;
         private readonly IJointMotionSink _sink;
         private readonly TeachingOptions _options;
         private readonly ILogSink _log;
@@ -46,7 +46,7 @@ namespace RoboSim.Robot.Teaching
             int robotId,
             IRobotModel model,
             IKinematicsSolver kinematics,
-            ICollisionWorld collisionWorld,
+            ICollisionQuery collisionWorld,
             IJointMotionSink sink,
             TeachingOptions options = null,
             ILogSink log = null)
