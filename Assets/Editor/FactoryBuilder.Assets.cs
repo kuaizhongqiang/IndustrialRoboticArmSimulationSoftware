@@ -34,6 +34,21 @@ namespace RoboSim.EditorTools
             public Material Safety;
             public Material ExitSign;
             public Material Beacon;
+            public Material Hazard;
+            public Material ConveyorBelt;
+            public Material MachineBlue;
+            public Material MachineLight;
+            public Material MachineDark;
+            public Material PlasticBlue;
+            public Material Cardboard;
+            public Material StretchWrap;
+            public Material PipeBlue;
+            public Material PipeGreen;
+            public Material FireRed;
+            public Material Rubber;
+            public Material Screen;
+            public Material LedGreen;
+            public Material LedRed;
         }
 
         static readonly Dictionary<string, Mesh> MeshCache = new Dictionary<string, Mesh>();
@@ -45,15 +60,46 @@ namespace RoboSim.EditorTools
             Shader lit = Shader.Find("Universal Render Pipeline/Lit");
             Texture2D floorCanvas = GetOrCreateFloorCanvas($"{TextureDir}/FloorCanvas_BaseMap.png");
             Texture2D wallTexture = GetOrCreateWallTexture($"{TextureDir}/WallPanel_BaseMap.png");
+            Texture2D hazardTexture = GetOrCreateHazardTexture($"{TextureDir}/HazardStripe_BaseMap.png");
 
             var materials = new FactoryMaterials
             {
                 Floor = CreateLitMaterial(lit, $"{MaterialDir}/Factory_FloorConcrete.mat",
                     Color.white, 0f, 0.24f, floorCanvas, Vector2.one, true),
                 Wall = CreateLitMaterial(lit, $"{MaterialDir}/Factory_WallPanel.mat",
-                    new Color(0.84f, 0.84f, 0.82f), 0f, 0.14f, wallTexture, new Vector2(0.1f, 0.1f)),
+                    new Color(0.88f, 0.88f, 0.86f), 0f, 0.14f, wallTexture, new Vector2(0.1f, 0.1f)),
                 Wainscot = CreateLitMaterial(lit, $"{MaterialDir}/Factory_Wainscot.mat",
-                    new Color(0.30f, 0.32f, 0.34f), 0.05f, 0.26f),
+                    new Color(0.19f, 0.24f, 0.30f), 0.05f, 0.32f),
+                Hazard = CreateLitMaterial(lit, $"{MaterialDir}/Factory_HazardStripe.mat",
+                    Color.white, 0f, 0.22f, hazardTexture, Vector2.one),
+                ConveyorBelt = CreateLitMaterial(lit, $"{MaterialDir}/Factory_ConveyorBelt.mat",
+                    new Color(0.07f, 0.075f, 0.08f), 0f, 0.30f),
+                MachineBlue = CreateLitMaterial(lit, $"{MaterialDir}/Factory_MachineBlue.mat",
+                    new Color(0.12f, 0.27f, 0.42f), 0.15f, 0.42f),
+                MachineLight = CreateLitMaterial(lit, $"{MaterialDir}/Factory_MachineLight.mat",
+                    new Color(0.76f, 0.78f, 0.79f), 0.05f, 0.42f),
+                MachineDark = CreateLitMaterial(lit, $"{MaterialDir}/Factory_MachineDark.mat",
+                    new Color(0.10f, 0.115f, 0.13f), 0.20f, 0.35f),
+                PlasticBlue = CreateLitMaterial(lit, $"{MaterialDir}/Factory_PlasticBlue.mat",
+                    new Color(0.13f, 0.35f, 0.62f), 0f, 0.40f),
+                Cardboard = CreateLitMaterial(lit, $"{MaterialDir}/Factory_Cardboard.mat",
+                    new Color(0.55f, 0.40f, 0.24f), 0f, 0.12f),
+                StretchWrap = CreateLitMaterial(lit, $"{MaterialDir}/Factory_StretchWrap.mat",
+                    new Color(0.74f, 0.80f, 0.84f), 0f, 0.62f),
+                PipeBlue = CreateLitMaterial(lit, $"{MaterialDir}/Factory_PipeBlue.mat",
+                    new Color(0.12f, 0.33f, 0.58f), 0.15f, 0.48f),
+                PipeGreen = CreateLitMaterial(lit, $"{MaterialDir}/Factory_PipeGreen.mat",
+                    new Color(0.12f, 0.42f, 0.22f), 0.15f, 0.48f),
+                FireRed = CreateLitMaterial(lit, $"{MaterialDir}/Factory_FireRed.mat",
+                    new Color(0.62f, 0.07f, 0.06f), 0.10f, 0.42f),
+                Rubber = CreateLitMaterial(lit, $"{MaterialDir}/Factory_Rubber.mat",
+                    new Color(0.045f, 0.045f, 0.05f), 0f, 0.12f),
+                Screen = CreateEmissiveMaterial(lit, $"{MaterialDir}/Factory_Screen.mat",
+                    new Color(0.09f, 0.26f, 0.32f) * 1.15f, new Color(0.02f, 0.05f, 0.06f)),
+                LedGreen = CreateEmissiveMaterial(lit, $"{MaterialDir}/Factory_LedGreen.mat",
+                    new Color(0.10f, 1f, 0.30f) * 5f, new Color(0.10f, 0.35f, 0.15f)),
+                LedRed = CreateEmissiveMaterial(lit, $"{MaterialDir}/Factory_LedRed.mat",
+                    new Color(1f, 0.10f, 0.06f) * 5f, new Color(0.35f, 0.06f, 0.05f)),
                 // 建筑钢材是有漆/镀锌的介电材质，metallic 过高会在无反射的室内变成纯黑。
                 Steel = CreateLitMaterial(lit, $"{MaterialDir}/Factory_Steel.mat",
                     new Color(0.62f, 0.63f, 0.645f), 0.35f, 0.50f),
@@ -188,8 +234,8 @@ namespace RoboSim.EditorTools
             var blotch = new LatticeNoise(3, 2, random);
 
             var pixels = new Color[W * H];
-            Color darkConcrete = new Color(0.30f, 0.30f, 0.29f);
-            Color lightConcrete = new Color(0.63f, 0.625f, 0.605f);
+            Color darkConcrete = new Color(0.34f, 0.34f, 0.33f);
+            Color lightConcrete = new Color(0.68f, 0.675f, 0.655f);
 
             for (int y = 0; y < H; y++)
             {
@@ -300,6 +346,117 @@ namespace RoboSim.EditorTools
                     new Color(0.24f, 0.23f, 0.22f), 0.35f, 1.0f);
             }
 
+            // ---- 细化：人行通道、地面流线、设备区与警示区 ----
+            Color walkwayGreen = new Color(0.22f, 0.40f, 0.27f);
+            Color lineWhite = new Color(0.86f, 0.86f, 0.82f);
+
+            void FillWorldRect(float wx0, float wz0, float wx1, float wz1, Color color, float alpha)
+            {
+                canvas.Rect(Px(wx0), Py(wz1), Px(wx1), Py(wz0), color, alpha);
+            }
+
+            void LineWorld(float wx0, float wz0, float wx1, float wz1, float halfWidthPx,
+                Color color, float alpha)
+            {
+                canvas.Segment(Px(wx0), Py(wz0), Px(wx1), Py(wz1), halfWidthPx, color, alpha, 1.0f);
+            }
+
+            void OutlineWorld(float wx0, float wz0, float wx1, float wz1, float halfWidthPx,
+                Color color, float alpha)
+            {
+                LineWorld(wx0, wz0, wx1, wz0, halfWidthPx, color, alpha);
+                LineWorld(wx0, wz1, wx1, wz1, halfWidthPx, color, alpha);
+                LineWorld(wx0, wz0, wx0, wz1, halfWidthPx, color, alpha);
+                LineWorld(wx1, wz0, wx1, wz1, halfWidthPx, color, alpha);
+            }
+
+            void ArrowWorld(float wx, float wz, float angleDeg, float lengthM, float halfWidthPx,
+                Color color, float alpha)
+            {
+                float rad = angleDeg * Mathf.Deg2Rad;
+                float dx = Mathf.Cos(rad);
+                float dz = Mathf.Sin(rad);
+                float px = -dz;
+                float pz = dx;
+                float tipX = wx + dx * lengthM * 0.5f;
+                float tipZ = wz + dz * lengthM * 0.5f;
+                float tailX = wx - dx * lengthM * 0.5f;
+                float tailZ = wz - dz * lengthM * 0.5f;
+                LineWorld(tailX, tailZ, tipX, tipZ, halfWidthPx, color, alpha);
+                float head = lengthM * 0.38f;
+                LineWorld(tipX, tipZ, tipX - dx * head + px * head * 0.7f,
+                    tipZ - dz * head + pz * head * 0.7f, halfWidthPx, color, alpha);
+                LineWorld(tipX, tipZ, tipX - dx * head - px * head * 0.7f,
+                    tipZ - dz * head - pz * head * 0.7f, halfWidthPx, color, alpha);
+            }
+
+            // 人行通道：从南侧人行门出发，经南侧通道与作业区东侧通道接入北侧通道
+            FillWorldRect(-0.6f, -7.85f, 8.4f, -6.65f, walkwayGreen, 0.22f);
+            FillWorldRect(7.25f, -7.85f, 8.4f, 5.0f, walkwayGreen, 0.22f);
+            FillWorldRect(1.55f, -8.85f, 2.75f, -7.85f, walkwayGreen, 0.22f);
+
+            const float laneLine = 4.2f;
+            LineWorld(-0.6f, -6.65f, 7.25f, -6.65f, laneLine, paint, 0.72f);
+            LineWorld(-0.6f, -7.85f, 1.55f, -7.85f, laneLine, paint, 0.72f);
+            LineWorld(2.75f, -7.85f, 8.4f, -7.85f, laneLine, paint, 0.72f);
+            LineWorld(-0.6f, -7.85f, -0.6f, -6.65f, laneLine, paint, 0.72f);
+            LineWorld(1.55f, -8.85f, 1.55f, -7.85f, laneLine, paint, 0.72f);
+            LineWorld(2.75f, -8.85f, 2.75f, -7.85f, laneLine, paint, 0.72f);
+            LineWorld(7.25f, -6.65f, 7.25f, 5.0f, laneLine, paint, 0.72f);
+            LineWorld(8.4f, -7.85f, 8.4f, 5.0f, laneLine, paint, 0.72f);
+
+            // 通道方向箭头
+            ArrowWorld(0.4f, -7.25f, 0f, 1.05f, 5.0f, paint, 0.70f);
+            ArrowWorld(4.8f, -7.25f, 0f, 1.05f, 5.0f, paint, 0.70f);
+            ArrowWorld(7.82f, -3.6f, 90f, 1.05f, 5.0f, paint, 0.70f);
+            ArrowWorld(7.82f, 1.8f, 90f, 1.05f, 5.0f, paint, 0.70f);
+            ArrowWorld(2.15f, -8.35f, 90f, 0.8f, 4.5f, paint, 0.70f);
+
+            // 卷帘门前装卸禁停区：黄框 + 斜向斑马纹
+            const float keepX0 = -7.65f;
+            const float keepX1 = -2.35f;
+            const float keepZ0 = -8.78f;
+            const float keepZ1 = -6.85f;
+            OutlineWorld(keepX0, keepZ0, keepX1, keepZ1, 4.0f, paint, 0.68f);
+            float hatchH = keepZ1 - keepZ0;
+            for (float sx = keepX0 - hatchH; sx < keepX1; sx += 0.55f)
+            {
+                float t0 = Mathf.Clamp01((keepX0 - sx) / hatchH);
+                float t1 = Mathf.Clamp01((keepX1 - sx) / hatchH);
+                if (t1 - t0 < 0.02f) continue;
+                LineWorld(sx + hatchH * t0, keepZ0 + hatchH * t0,
+                    sx + hatchH * t1, keepZ0 + hatchH * t1, 2.4f, paint, 0.22f);
+            }
+
+            // 设备与物料区地面定位线
+            OutlineWorld(8.85f, 1.65f, 11.45f, 4.85f, 2.6f, paint, 0.52f);      // 加工中心
+            OutlineWorld(3.4f, 7.45f, 9.8f, 8.82f, 2.2f, lineWhite, 0.34f);       // 北墙货架
+            OutlineWorld(9.85f, -7.55f, 11.3f, -5.85f, 2.6f, paint, 0.55f);       // 托盘堆垛
+            OutlineWorld(-10.5f, -2.1f, -8.95f, -0.35f, 2.4f, paint, 0.48f);      // 缠膜托盘暂存
+            OutlineWorld(-7.05f, -7.35f, -4.65f, -5.98f, 2.4f, paint, 0.46f);     // 控制柜列
+            OutlineWorld(-11.6f, 7.25f, -9.35f, 8.8f, 2.2f, lineWhite, 0.34f);    // 空压机
+            OutlineWorld(7.25f, -6.65f, 8.4f, 5.0f, 1.6f, lineWhite, 0.28f);      // 东侧通道中心提示
+
+            // 叉车在装卸区与南侧通道的轮迹
+            Color trackColor = new Color(0.11f, 0.11f, 0.105f);
+            for (int lane = 0; lane < 2; lane++)
+            {
+                float off = lane == 0 ? -0.55f : 0.55f;
+                canvas.Segment(Px(-4.7f + off), Py(-6.5f), Px(0.4f + off), Py(-6.15f), 5f,
+                    trackColor, 0.14f, 1.0f);
+                canvas.Segment(Px(0.4f + off), Py(-6.15f), Px(5.6f + off), Py(-6.2f), 5f,
+                    trackColor, 0.12f, 1.0f);
+                canvas.Segment(Px(5.6f + off), Py(-6.2f), Px(7.9f + off * 0.6f), Py(-4.6f), 4.5f,
+                    trackColor, 0.10f, 1.0f);
+            }
+
+            // 新增设备周边油渍与磨损
+            canvas.Disc(Px(9.15f), Py(2.3f), 70f, oil, 0.42f, 2.0f);
+            canvas.Disc(Px(10.55f), Py(-6.15f), 55f, oil, 0.34f, 2.0f);
+            canvas.Disc(Px(7.85f), Py(-0.6f), 48f, new Color(0.16f, 0.155f, 0.15f), 0.30f, 1.8f);
+            canvas.Disc(Px(-4.9f), Py(-7.1f), 65f, oil, 0.30f, 2.0f);
+            canvas.Disc(Px(-8.2f), Py(2.2f), 60f, new Color(0.18f, 0.175f, 0.17f), 0.22f, 1.6f);
+
             Texture2D texture = canvas.ToTexture("FloorCanvas");
             File.WriteAllBytes(path, texture.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(texture);
@@ -340,8 +497,8 @@ namespace RoboSim.EditorTools
             var fine = new LatticeNoise(28, 28, random);
 
             var pixels = new Color[S * S];
-            Color darkPaint = new Color(0.52f, 0.525f, 0.515f);
-            Color lightPaint = new Color(0.74f, 0.74f, 0.725f);
+            Color darkPaint = new Color(0.56f, 0.57f, 0.565f);
+            Color lightPaint = new Color(0.80f, 0.80f, 0.795f);
 
             for (int y = 0; y < S; y++)
             {
@@ -384,6 +541,38 @@ namespace RoboSim.EditorTools
             UnityEngine.Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(path);
             ApplyTextureSettings(path, true, TextureWrapMode.Repeat, 1024, 4f);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>黄黑斜纹警示贴图：用于柱脚护角、护栏底座与设备警示带。</summary>
+        static Texture2D GetOrCreateHazardTexture(string path)
+        {
+            const int S = 256;
+            var random = new System.Random(20261215);
+            var pixels = new Color[S * S];
+            Color yellow = new Color(0.92f, 0.70f, 0.08f);
+            Color black = new Color(0.065f, 0.065f, 0.07f);
+
+            for (int y = 0; y < S; y++)
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    int stripe = ((x + y) % 64 + 64) % 64;
+                    Color c = stripe < 32 ? yellow : black;
+                    float speckle = (float)random.NextDouble() * 0.06f - 0.03f;
+                    pixels[y * S + x] = new Color(
+                        Mathf.Clamp01(c.r + speckle),
+                        Mathf.Clamp01(c.g + speckle),
+                        Mathf.Clamp01(c.b + speckle));
+                }
+            }
+
+            var canvas = new PixelCanvas(S, S, pixels);
+            Texture2D texture = canvas.ToTexture("HazardStripe");
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(path);
+            ApplyTextureSettings(path, true, TextureWrapMode.Repeat, 256, 2f);
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 

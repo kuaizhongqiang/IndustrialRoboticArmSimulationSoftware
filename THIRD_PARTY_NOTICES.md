@@ -63,6 +63,39 @@
 
 生成参数与视觉验证结论见 `docs/04-物理与数据/机型建模管线.md` §11.8。
 
+### 2.2 厂房 CC0 三维模型（Poly Haven / Grab3D）
+
+| 项 | 内容 |
+| --- | --- |
+| 来源一 | [Poly Haven](https://polyhaven.com/) 模型库（1K FBX + 1K 贴图） |
+| 来源二 | [Grab3D](https://grab3d.com/) 的 *Cozy Industrial & Factory Kit* 与 *Cozy Vehicles Kit*（FBX） |
+| 许可 | CC0 1.0 Universal（Public Domain Dedication，无需署名，可商用与再分发） |
+| 原始文件 | `Assets/Environment/Factory/ThirdParty/PolyHaven/<id>/`、`Assets/Environment/Factory/ThirdParty/Grab3D/<id>/` |
+| 加工产物 | `Assets/Environment/Factory/Props/{PolyHaven,Grab3D}/<id>/`（URP 材质、遮罩贴图与 Prefab） |
+
+使用的 Poly Haven 资产：
+
+`steel_frame_shelves_01`、`worn_metal_rack`、`industrial_storage_cart`、`metal_tool_chest`、
+`old_drill_press`、`old_military_compressor`、`hand_truck`、`wooden_crate_01`、`wooden_crate_02`、
+`industrial_pastic_container`、`plastic_container`、`mounted_fluorescent_lights`、`metal_stool_03`、
+`utility_box_01`。
+
+使用的 Grab3D 资产：
+
+`forklift`（Cozy Vehicles Kit）；`cnc-machine`、`roller-shutter-door`、`oil-drum`、`metal-crate`、
+`storage-box`、`cargo-net`、`electrical-cabinet`、`industrial-control-panel`、`industrial-fan`、
+`hydraulic-press`、`lathe-machine`、`welding-machine`、`cable-spool`、`pressure-gauge`（Cozy Industrial & Factory Kit）。
+
+加工说明（派生作品）：
+
+1. Poly Haven 的 ARM 贴图（R=AO、G=Roughness、B=Metallic）经 `Tools/prepare_polyhaven_masks.py`
+   转换为 URP Lit 使用的 `*_mask.png`（R=Metallic、A=Smoothness）与 `*_ao.png`；
+2. Grab3D 的内嵌贴图由 Unity `ModelImporter.ExtractTextures` 导出，经
+   `Tools/prepare_grab3d_masks.py` 合并金属度/粗糙度为 `*_mask.png`，并由
+   `Tools/tone_grab3d_textures.py` 统一缩至 1024 并降低饱和度以匹配写实厂房；
+3. `Assets/Editor/FactoryPropAssets.cs` 与 `Assets/Editor/FactoryGrab3DProps.cs` 在编辑器内生成
+   URP 材质与 Prefab，供 `FactoryBuilder.Build()` 摆放；场景中保留全部原始模型网格的版权归属（CC0）。
+
 ---
 
 ## 3. 构建期工具（不随仓库分发）

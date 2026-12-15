@@ -109,6 +109,11 @@ namespace RoboSim.EditorTools
             triangles += BuildRobotCell(root.transform, materials);
             triangles += BuildProps(root.transform, materials);
             triangles += BuildDetails(root.transform, materials);
+            triangles += BuildConveyorCell(root.transform, materials);
+            triangles += BuildPipingAndUtilities(root.transform, materials);
+            triangles += BuildSafetyAndSignage(root.transform, materials);
+            triangles += BuildPolyHavenProps(root.transform, materials);
+            triangles += BuildGrab3DProps(root.transform, materials);
             BuildLightProbes();
             BuildReflectionProbe();
 
@@ -239,8 +244,8 @@ namespace RoboSim.EditorTools
                 {
                     foreach (float x in xs)
                     {
-                        // 探针不能落在机械臂本体或货架内部，否则会把错误的遮挡关系烘进 SH。
-                        if (IsProbeBlocked(x, z)) continue;
+                        // 探针不能落在机械臂本体或设备内部，否则会把错误的遮挡关系烘进 SH。
+                        if (IsProbeBlocked(x, y, z)) continue;
                         positions.Add(new Vector3(x, y, z));
                     }
                 }
@@ -249,12 +254,26 @@ namespace RoboSim.EditorTools
             group.probePositions = positions.ToArray();
         }
 
-        static bool IsProbeBlocked(float x, float z)
+        static bool IsProbeBlocked(float x, float y, float z)
         {
             if (Mathf.Abs(x - 0f) < 1.1f && Mathf.Abs(z) < 1.1f) return true;          // IRB1200
             if (Mathf.Abs(x - 2.4f) < 1.1f && Mathf.Abs(z) < 1.1f) return true;        // IRB2600
-            if (x < -10.0f && z > -2.6f && z < 4.6f) return true;                       // 货架
+            if (x < -10.0f && z > -2.6f && z < 4.6f) return true;                       // 西墙货架
             if (x > 9.8f && z > -2.2f && z < 1.6f) return true;                         // 工作台
+            if (x > 3.3f && x < 9.9f && z > 7.5f && y < 3.6f) return true;               // 北墙货架
+            if (x > 8.8f && z > 1.6f && z < 4.9f && y < 2.8f) return true;              // 加工中心
+            if (z > 1.3f && z < 2.7f && x > -4.1f && x < 6.7f && y < 1.2f) return true; // 输送线
+            if (x > -5.3f && x < -1.5f && z > -7.8f && z < -6.4f && y < 2.2f) return true; // 叉车
+            if (x > -9.7f && x < -6.7f && z > 2.0f && z < 3.1f && y < 2.0f) return true;   // 车床
+            if (x > -9.8f && x < -7.8f && z > -2.2f && z < 0.0f && y < 1.8f) return true;   // 电缆盘
+            if (x > -4.7f && x < -2.9f && z > 6.6f && z < 8.0f && y < 2.0f) return true;    // 控制台
+            if (x > -7.1f && x < -4.6f && z > -7.35f && z < -6.0f && y < 2.3f) return true; // 南侧控制柜
+            if (x < -9.2f && z > 7.4f && y < 2.0f) return true;                         // 空压机
+            if (x > 9.8f && x < 11.3f && z > -7.5f && z < -5.9f && y < 2.3f) return true; // 托盘堆垛
+            if (x > 9.8f && x < 11.3f && z > 7.3f && y < 2.3f) return true;             // 北侧控制柜
+            if (x > -10.6f && x < -8.9f && z > -2.1f && z < -0.3f && y < 1.6f) return true; // 缠膜托盘
+            if (x > 8.7f && x < 10.0f && z > -3.5f && z < -1.7f && y < 1.6f) return true;   // 工业储物车
+            if (x > -10.3f && x < -7.3f && z > -5.3f && z < -2.8f && y < 1.5f) return true; // 西侧木箱堆垛
             return false;
         }
 
