@@ -110,7 +110,7 @@ namespace RoboSim.Tests.EditMode.Integration.Support
         public static IScenario AttachScenario(Rig rig, string scenarioId, int robotId)
         {
             string path = ProjectPath("Assets/Scenarios/" + scenarioId + "/scenario.json");
-            Result<ScenarioConfig> loaded = new ScenarioConfigLoader().Load(path);
+            Result<ScenarioConfig> loaded = ScenarioTestSupport.LoadScenarioFile(path);
             if (!loaded.IsSuccess)
             {
                 throw new InvalidOperationException(loaded.ErrorCode + ": " + loaded.Message);

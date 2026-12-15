@@ -22,7 +22,7 @@ namespace RoboSim.EditorTools
     /// (ManagerRoot + GlobalSceneMgr, GlobalCameraMgr, GlobalDataMgr, GlobalAssetsMgr,
     /// GlobalSimulationMgr in explicit order + child Bridge), 0_Setup.scene (Setup + Manager
     /// prefab instance) and 1_MainContent.scene. Phase 2 integration: the boot chain 0_Setup is
-    /// first in the build settings and the legacy SampleScene is disabled (kept until W12).
+    /// first in the build settings; W12 removed the legacy SampleScene entry and asset.
     /// Run from the menu or via -executeMethod RoboSim.EditorTools.StageRAssetsBuilder.BuildBootAssets.
     /// </summary>
     public static class StageRAssetsBuilder
@@ -37,9 +37,6 @@ namespace RoboSim.EditorTools
         public const string SetupScenePath = "Assets/Scenes/0_Setup.scene";
         /// <summary>Path of the persistent content scene.</summary>
         public const string MainContentScenePath = "Assets/Scenes/1_MainContent.scene";
-        /// <summary>Legacy sample scene; disabled in the build settings in Phase 2, deleted in W12.</summary>
-        public const string LegacySampleScenePath = "Assets/Scenes/SampleScene.scene";
-
         /// <summary>Rebuilds the main camera prefab, BootConfig asset, Manager.prefab and both boot scenes.</summary>
         [MenuItem("RoboSim/Build/Stage R - Rebuild Boot Assets")]
         public static void BuildBootAssets()
@@ -178,9 +175,9 @@ namespace RoboSim.EditorTools
         }
 
         /// <summary>
-        /// Phase 2 entry switch: 0_Setup is build index 0, 1_MainContent follows; every other
-        /// scene keeps its relative order. The legacy SampleScene stays on disk (W12 cleanup) but
-        /// is disabled in the build settings so the old SimulationBootstrap entry is not shipped.
+        /// Entry switch: 0_Setup is build index 0, 1_MainContent follows; every other scene keeps
+        /// its relative order. The legacy SampleScene asset and build-settings entry were removed
+        /// in W12, so nothing else is disabled here.
         /// </summary>
         private static void EnsureBootScenesFirst()
         {
@@ -201,11 +198,6 @@ namespace RoboSim.EditorTools
                 }
                 else
                 {
-                    if (entry.path == LegacySampleScenePath)
-                    {
-                        entry.enabled = false;
-                    }
-
                     others.Add(entry);
                 }
             }

@@ -43,7 +43,7 @@ namespace RoboSim.Editor
         public static string Build(string scenarioId)
         {
             string configPath = $"Assets/Scenarios/{scenarioId}/scenario.json";
-            Result<ScenarioConfig> configResult = new ScenarioConfigLoader().Load(configPath);
+            Result<ScenarioConfig> configResult = ScenarioConfigFile.Load(configPath);
             if (!configResult.IsSuccess)
             {
                 return $"{scenarioId}: config failed: {configResult.Message}";

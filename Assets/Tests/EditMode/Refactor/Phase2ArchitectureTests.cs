@@ -172,13 +172,18 @@ namespace RoboSim.Tests.EditMode.Refactor
             Assert.AreEqual("Assets/Scenes/0_Setup.scene", EditorBuildSettings.scenes[0].path);
             Assert.IsTrue(EditorBuildSettings.scenes[0].enabled);
             Assert.AreEqual("Assets/Scenes/1_MainContent.scene", EditorBuildSettings.scenes[1].path);
+            // W12: the legacy SampleScene asset and build-settings entry are removed; only the two
+            // stage-R boot scenes remain in the build settings.
+            Assert.AreEqual(2, EditorBuildSettings.scenes.Length);
             for (int index = 0; index < EditorBuildSettings.scenes.Length; index++)
             {
-                if (EditorBuildSettings.scenes[index].path == "Assets/Scenes/SampleScene.scene")
-                {
-                    Assert.IsFalse(EditorBuildSettings.scenes[index].enabled, "Legacy SampleScene stays on disk but disabled until W12.");
-                }
+                Assert.IsTrue(EditorBuildSettings.scenes[index].enabled, EditorBuildSettings.scenes[index].path + " must be enabled.");
+                Assert.AreNotEqual("Assets/Scenes/SampleScene.scene", EditorBuildSettings.scenes[index].path,
+                    "Legacy SampleScene must not remain in the build settings.");
             }
+
+            Assert.IsNull(AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/Scenes/SampleScene.scene"),
+                "Legacy SampleScene.scene must be deleted (W12).");
         }
 
     }

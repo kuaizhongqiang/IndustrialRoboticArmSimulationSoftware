@@ -41,7 +41,7 @@ namespace RoboSim.Editor
             foreach (string id in ScenarioIds)
             {
                 string jsonPath = $"Assets/Scenarios/{id}/scenario.json";
-                Result<ScenarioConfig> configResult = new ScenarioConfigLoader().Load(jsonPath);
+                Result<ScenarioConfig> configResult = ScenarioConfigFile.Load(jsonPath);
                 if (!configResult.IsSuccess)
                 {
                     summary.AppendLine($"{id}: config failed: {configResult.ErrorCode} {configResult.Message}");
