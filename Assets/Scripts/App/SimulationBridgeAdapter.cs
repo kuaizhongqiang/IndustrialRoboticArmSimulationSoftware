@@ -8,6 +8,8 @@ using RoboSim.Core.Events;
 using RoboSim.Core.Numerics;
 using RoboSim.Robot.Instance.Abstractions;
 using RoboSim.Robot.Teaching.Abstractions;
+using RoboSim.Telemetry.Abstractions;
+using RoboSim.Telemetry.Implementation;
 using RoboSim.World.Simulation.Abstractions;
 
 namespace RoboSim.App
@@ -20,6 +22,9 @@ namespace RoboSim.App
     public sealed class SimulationBridgeAdapter
     {
         private const double SnapshotIntervalSeconds = 0.05d;
+        private const double RadiansToDegrees = 180d / System.Math.PI;
+        private const double MillimetresPerMetre = 1000d;
+        private const int TelemetryChunkBytes = 32768;
 
         private readonly SimulationHost _host;
         private readonly BridgeHub _hub;
@@ -175,9 +180,69 @@ namespace RoboSim.App
                 return true;
             }
 
-            // Waypoint / camera / focus / interact / telemetry / step.jump are accepted and
+            if (type == TelemetryExportType)
+            {
+                return TryExportTelemetry();
+            }
+
+            // Waypoint / camera / focus / interact / step.jump are accepted and
             // acknowledged; their domain effects are owned by their respective modules and are
             // deliberately no-ops here rather than fabricated state (AR-10 / P-27).
+            return true;
+        }
+
+        /// <summary>
+        /// P-01: serializes the recorded CSV with the deterministic exporter and emits it as
+        /// <c>telemetry.data</c> chunks (base64) for the page Blob download (AR-13). No filesystem
+        /// access; every chunk is emitted immediately so multi-chunk payloads cannot be merged away.
+        /// </summary>
+        private bool TryExportTelemetry()
+        {
+            ITelemetryRecorder recorder = _host.Recorder;
+            IReadOnlyList<TelemetrySample> samples = recorder.Buffer;
+            int divisor = recorder.SampleEveryNSteps > 0 ? recorder.SampleEveryNSteps : 1;
+            var metadata = new ExportMetadata(
+                _robot?.Model?.ModelId ?? string.Empty,
+                SimConstants.StepsPerSecond,
+                divisor,
+                "0.1.0",
+                string.Empty,
+                false,
+                new Double3(0d, 0d, -SimConstants.Gravity));
+            var options = new TelemetryOptions
+            {
+                SampleEveryNSteps = divisor,
+                RecordTorque = true,
+                RecordTcpPose = true,
+                RecordCycleTime = true,
+                MaxSamples = SimConstants.DefaultMaxSamples,
+            };
+
+            byte[] document;
+            try
+            {
+                document = new CsvExporter().ExportToBytes(samples, metadata, options);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            int chunkCount = System.Math.Max(
+                1, (document.Length + TelemetryChunkBytes - 1) / TelemetryChunkBytes);
+            for (int index = 0; index < chunkCount; index++)
+            {
+                int offset = index * TelemetryChunkBytes;
+                int length = System.Math.Min(TelemetryChunkBytes, document.Length - offset);
+                string base64 = Convert.ToBase64String(document, offset, length);
+                _emitter.EmitImmediate(BridgeProtocol.TelemetryDataType, new Dictionary<string, object>
+                {
+                    { "chunkIndex", index },
+                    { "chunkCount", chunkCount },
+                    { "encoding", "base64" },
+                    { "bytes", base64 },
+                });
+            }
             return true;
         }
 
@@ -216,14 +281,27 @@ namespace RoboSim.App
             var robot = new Dictionary<string, object>();
             if (_robot != null)
             {
-                JointVector joints = ((ISimulatedBody)_robot).Joints;
-                double[] jointsDeg = ToDegrees(joints);
+                ISimulatedBody body = (ISimulatedBody)_robot;
                 robot["robotId"] = _robot.RobotId;
-                robot["jointsDeg"] = jointsDeg;
-                robot["velocities"] = new double[] { 0d, 0d, 0d, 0d, 0d, 0d };
-                robot["torques"] = new double[] { 0d, 0d, 0d, 0d, 0d, 0d };
+                robot["jointsDeg"] = ToDegrees(body.Joints);
+                robot["velocities"] = ToDegrees(_robot.JointVelocities);
+                robot["torques"] = ToArray(_robot.JointTorques);
+
+                Pose tcp = _robot.TcpPose;
+                Double3 rpy = RotationToRpyDegrees(tcp.Rotation);
+                robot["tcp"] = new Dictionary<string, object>
+                {
+                    { "xMm", tcp.Position.X * MillimetresPerMetre },
+                    { "yMm", tcp.Position.Y * MillimetresPerMetre },
+                    { "zMm", tcp.Position.Z * MillimetresPerMetre },
+                    { "rxDeg", rpy.X },
+                    { "ryDeg", rpy.Y },
+                    { "rzDeg", rpy.Z },
+                    { "toolName", _robot.Model?.Tool?.Name ?? string.Empty },
+                };
             }
 
+            BridgeStats stats = _hub.Stats;
             _emitter.Emit(BridgeProtocol.StateSnapshotType, new Dictionary<string, object>
             {
                 { "phase", _host.Clock.State.ToString().ToLowerInvariant() },
@@ -232,6 +310,16 @@ namespace RoboSim.App
                 { "paused", _host.Clock.State != SimulationState.Running },
                 { "timeScale", _host.Clock.TimeScale },
                 { "robot", robot },
+                {
+                    "bridge", new Dictionary<string, object>
+                    {
+                        { "sent", stats.Sent },
+                        { "dropped", stats.Dropped },
+                        { "malformed", stats.Malformed },
+                        { "unknown", stats.Unknown },
+                        { "unattached", stats.Unattached },
+                    }
+                },
             });
         }
 
@@ -240,9 +328,42 @@ namespace RoboSim.App
             var result = new double[JointVector.Count];
             for (int i = 0; i < JointVector.Count; i++)
             {
-                result[i] = joints[i] * 180d / Math.PI;
+                result[i] = joints[i] * RadiansToDegrees;
             }
             return result;
+        }
+
+        private static double[] ToArray(JointVector vector)
+        {
+            var result = new double[JointVector.Count];
+            for (int i = 0; i < JointVector.Count; i++)
+            {
+                result[i] = vector[i];
+            }
+            return result;
+        }
+
+        /// <summary>Extracts intrinsic Z-Y-X (RPY) degrees from a rotation quaternion.</summary>
+        private static Double3 RotationToRpyDegrees(QuaternionD rotation)
+        {
+            Matrix3 matrix = rotation.ToMatrix3();
+            double sinPitch = -matrix[2, 0];
+            if (sinPitch > 1d) sinPitch = 1d;
+            if (sinPitch < -1d) sinPitch = -1d;
+            double pitch = System.Math.Asin(sinPitch);
+            double roll;
+            double yaw;
+            if (System.Math.Abs(sinPitch) < 1d - 1e-9d)
+            {
+                roll = System.Math.Atan2(matrix[2, 1], matrix[2, 2]);
+                yaw = System.Math.Atan2(matrix[1, 0], matrix[0, 0]);
+            }
+            else
+            {
+                roll = System.Math.Atan2(-matrix[0, 1], matrix[1, 1]);
+                yaw = 0d;
+            }
+            return new Double3(roll * RadiansToDegrees, pitch * RadiansToDegrees, yaw * RadiansToDegrees);
         }
 
         private void OnSafetyViolation(SafetyViolationEvent e)

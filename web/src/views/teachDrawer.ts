@@ -189,6 +189,8 @@ export function createTeachDrawer(options: TeachDrawerOptions): TeachDrawerView 
     badge: '抽屉',
     tone: 'warn',
     footer: true,
+    // M10 §3：抽屉是「按需展开」而不是常驻；默认收起，避免展开态覆盖底栏右侧的导出等按钮。
+    collapsed: true,
   });
 
   let state: PanelState = { status: 'idle', bridge: EMPTY_BRIDGE, paused: true };

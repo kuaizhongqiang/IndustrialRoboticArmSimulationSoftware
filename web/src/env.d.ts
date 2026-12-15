@@ -9,7 +9,7 @@ import type { BridgeHost } from './unity/session';
 
 declare global {
   interface Window {
-    readonly __roboBridge?: BridgeHost;
+    __roboBridge?: BridgeHost;
     readonly createUnityInstance?: UnityInstanceFactory;
   }
 }

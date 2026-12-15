@@ -79,6 +79,10 @@ crashlytics-build.properties
 /TestResults/
 /PerformanceResults/
 
+# WebGL 构建与部署产物（由引擎构建生成，可重建；AGENTS §8.12 / AR-13）
+/BuildTools/
+/web/assets/
+
 # 模型管线中间产物（FBX 源文件与生成的配置需入库，中间件不入库）
 /Tools/__pycache__/
 *.pyc

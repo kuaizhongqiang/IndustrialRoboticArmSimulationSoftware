@@ -476,6 +476,8 @@ MonoBehaviour:
   _robotId: 1
   _scenarioId: 
   _startRunning: 1
+  _robotPrefab: {fileID: 8034522230784531846, guid: 4ae6c701653cd8c408f9d936af8c1f7d,
+    type: 3}
 --- !u!4 &1226399105
 Transform:
   m_ObjectHideFlags: 0
