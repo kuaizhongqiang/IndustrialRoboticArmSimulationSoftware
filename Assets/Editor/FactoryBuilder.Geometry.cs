@@ -102,7 +102,6 @@ namespace RoboSim.EditorTools
                 HalfX * 2f, south, Vector3.forward, materials.SteelDark);
             triangles += BuildGlassPanes(root.transform, "Glass_South", southOrigin, true, south, materials.Glass);
             triangles += BuildWindowFrames(root.transform, "Frame_South", southOrigin, true, south, materials.Steel);
-            triangles += BuildRollerDoor(root.transform, zSouth, materials);
 
             // 北墙：高侧窗带
             var northOrigin = new Vector3(-HalfX, 0f, zNorth);
@@ -384,7 +383,18 @@ namespace RoboSim.EditorTools
                     new Vector3(4.9f, 0.05f, 0.04f), Quaternion.identity, materials.Steel, 0.6f);
             }
 
-            return 120f;
+            // 底部黄黑警示带与观察窗
+            CreateBox(root.transform, "DoorHazardBand", new Vector3(-5f, 0.22f, zSouth + 0.085f),
+                new Vector3(4.9f, 0.28f, 0.03f), Quaternion.identity, materials.Hazard, 0.6f, false);
+            foreach (float x in new[] { -6.2f, -5f, -3.8f })
+            {
+                CreateBox(root.transform, "DoorWindowFrame", new Vector3(x, 3.85f, zSouth + 0.075f),
+                    new Vector3(0.90f, 0.36f, 0.03f), Quaternion.identity, materials.Steel, 0.6f, false);
+                CreateBox(root.transform, "DoorWindowGlass", new Vector3(x, 3.85f, zSouth + 0.095f),
+                    new Vector3(0.78f, 0.26f, 0.02f), Quaternion.identity, materials.Glass, 0f, false, false);
+            }
+
+            return 160f;
         }
 
         // ------------------------------------------------------------------ 屋面
@@ -505,7 +515,7 @@ namespace RoboSim.EditorTools
                     materials.Steel, 0.4f);
             }
 
-            return 520f;
+            return 520f + BuildSteelEnhancements(root.transform, materials);
         }
 
         // ------------------------------------------------------------------ 吊顶管线
@@ -816,63 +826,7 @@ namespace RoboSim.EditorTools
 
             float triangles = 0f;
 
-            // 配电柜（北墙）
-            foreach (float x in new[] { -9.6f, -8.5f, -7.4f })
-            {
-                CreateBox(root.transform, "Cabinet", new Vector3(x, 0.95f, HalfZ - WallThickness - 0.28f),
-                    new Vector3(0.9f, 1.9f, 0.5f), Quaternion.identity, materials.Cabinet, 1.2f);
-                triangles += 12f;
-            }
-
-            CreateBox(root.transform, "Beacon", new Vector3(-7.4f, 2.0f, HalfZ - WallThickness - 0.28f),
-                new Vector3(0.14f, 0.18f, 0.14f), Quaternion.identity, materials.Beacon, 1.5f, false);
-
-            // 托盘货架：3 层，沿西墙
-            float rackX = -11.05f;
-            float rackZ0 = -2.0f;
-            float rackZ1 = 4.0f;
-            float rackHeight = 3.4f;
-            foreach (float z in new[] { rackZ0, (rackZ0 + rackZ1) * 0.5f, rackZ1 })
-            {
-                foreach (float dx in new[] { -0.5f, 0.5f })
-                {
-                    CreateBox(root.transform, "RackUpright", new Vector3(rackX + dx, rackHeight * 0.5f, z),
-                        new Vector3(0.08f, rackHeight, 0.08f), Quaternion.identity, materials.Rack, 0.8f);
-                    triangles += 12f;
-                }
-            }
-
-            foreach (float y in new[] { 0.15f, 1.65f, 3.1f })
-            {
-                foreach (float dx in new[] { -0.5f, 0.5f })
-                {
-                    CreateBox(root.transform, "RackBeam", new Vector3(rackX + dx, y, (rackZ0 + rackZ1) * 0.5f),
-                        new Vector3(0.1f, 0.12f, rackZ1 - rackZ0), Quaternion.identity, materials.Rack, 0.8f);
-                    triangles += 12f;
-                }
-
-                CreateBox(root.transform, "RackDeck", new Vector3(rackX, y + 0.08f, (rackZ0 + rackZ1) * 0.5f),
-                    new Vector3(1.02f, 0.03f, rackZ1 - rackZ0 - 0.1f), Quaternion.identity, materials.Wood, 0.8f);
-                triangles += 12f;
-            }
-
-            // 托盘 + 纸箱
-            var loadPositions = new[]
-            {
-                new Vector3(rackX, 0.25f, -1.3f), new Vector3(rackX, 0.25f, 1.0f),
-                new Vector3(rackX, 0.25f, 3.0f), new Vector3(rackX, 1.75f, -0.2f),
-                new Vector3(rackX, 1.75f, 2.2f), new Vector3(rackX, 3.2f, 0.8f),
-            };
-            foreach (Vector3 p in loadPositions)
-            {
-                CreateBox(root.transform, "Pallet", new Vector3(p.x, p.y, p.z),
-                    new Vector3(1.0f, 0.14f, 1.1f), Quaternion.identity, materials.Wood, 0.9f);
-                CreateBox(root.transform, "Carton", new Vector3(p.x, p.y + 0.45f, p.z),
-                    new Vector3(0.86f, 0.72f, 0.9f), Quaternion.Euler(0f, 3f, 0f), materials.Wood, 1.0f);
-                triangles += 24f;
-            }
-
-            // 工作台（东墙）
+            // 工作台（东墙）：实木台面 + 钢腿；台面上的工具、料箱、货架等由写实道具模型承担
             float benchX = 11.15f;
             CreateBox(root.transform, "BenchTop", new Vector3(benchX, 0.92f, -0.3f),
                 new Vector3(0.85f, 0.06f, 2.4f), Quaternion.identity, materials.Wood, 1.2f);
@@ -886,56 +840,29 @@ namespace RoboSim.EditorTools
                 }
             }
 
-            CreateBox(root.transform, "ToolBoard", new Vector3(benchX + 0.38f, 1.55f, -0.3f),
-                new Vector3(0.05f, 0.9f, 2.2f), Quaternion.identity, materials.Wood, 1.2f);
-            CreateBox(root.transform, "Vise", new Vector3(benchX - 0.12f, 1.05f, -1.0f),
-                new Vector3(0.24f, 0.2f, 0.3f), Quaternion.identity, materials.SteelDark, 1.4f);
+            // 洞洞板背景板
+            CreateBox(root.transform, "ToolBoardFrame", new Vector3(benchX + 0.39f, 1.55f, -0.3f),
+                new Vector3(0.05f, 1.02f, 2.32f), Quaternion.identity, materials.SteelDark, 1.2f);
+            CreateBox(root.transform, "ToolBoard", new Vector3(benchX + 0.37f, 1.55f, -0.3f),
+                new Vector3(0.05f, 0.90f, 2.20f), Quaternion.identity, materials.MachineLight, 1.2f);
             triangles += 24f;
 
-            // 油桶
-            foreach (var drum in new[]
-                     {
-                         (position: new Vector3(-9.3f, 0.44f, -6.4f), material: materials.Rack),
-                         (position: new Vector3(-8.4f, 0.44f, -7.0f), material: materials.SteelDark),
-                     })
-            {
-                CreateCylinder(root.transform, "Drum", drum.position, 0.29f, 0.88f,
-                    Quaternion.identity, drum.material, 1.4f, true, true, 16);
-                CreateCylinder(root.transform, "DrumRim", drum.position + Vector3.up * 0.44f, 0.3f, 0.05f,
-                    Quaternion.identity, materials.Steel, 1.4f, true, true, 16);
-                triangles += 200f;
-            }
+            // 台式显示器 + 键盘（保留电子终端，其余工具改由写实模型摆放）
+            CreateBox(root.transform, "MonitorBase", new Vector3(benchX - 0.12f, 0.96f, -1.05f),
+                new Vector3(0.24f, 0.02f, 0.18f), Quaternion.identity, materials.SteelDark, 1.2f);
+            CreateBox(root.transform, "MonitorPole", new Vector3(benchX + 0.06f, 1.08f, -1.05f),
+                new Vector3(0.05f, 0.24f, 0.05f), Quaternion.identity, materials.SteelDark, 1.2f);
+            CreateBox(root.transform, "MonitorBody", new Vector3(benchX + 0.07f, 1.30f, -1.05f),
+                new Vector3(0.05f, 0.34f, 0.52f), Quaternion.identity, materials.MachineDark, 1.2f);
+            CreateBox(root.transform, "MonitorScreen", new Vector3(benchX + 0.035f, 1.30f, -1.05f),
+                new Vector3(0.01f, 0.27f, 0.45f), Quaternion.identity, materials.Screen, 0.8f, false, false);
+            CreateBox(root.transform, "Keyboard", new Vector3(benchX - 0.10f, 0.975f, -1.0f),
+                new Vector3(0.24f, 0.025f, 0.44f), Quaternion.identity, materials.SteelDark, 1.2f);
+            triangles += 84f;
 
-            // 工具车
-            var cartCenter = new Vector3(8.9f, 0.5f, -3.2f);
-            CreateBox(root.transform, "CartBody", cartCenter, new Vector3(0.8f, 0.95f, 0.52f),
-                Quaternion.identity, materials.Cabinet, 1.2f);
-            foreach (float y in new[] { 0.28f, 0.52f, 0.76f })
-            {
-                CreateBox(root.transform, "CartDrawer", new Vector3(cartCenter.x, y, cartCenter.z - 0.27f),
-                    new Vector3(0.72f, 0.02f, 0.02f), Quaternion.identity, materials.SteelDark, 1.2f);
-            }
-
-            foreach (float dx in new[] { -0.3f, 0.3f })
-            {
-                foreach (float dz in new[] { -0.2f, 0.2f })
-                {
-                    CreateCylinder(root.transform, "CartWheel", cartCenter + new Vector3(dx, -0.46f, dz),
-                        0.05f, 0.06f, Quaternion.Euler(0f, 0f, 90f), materials.SteelDark, 1.0f, true, true, 8);
-                }
-            }
-
-            triangles += 160f;
-
-            // 木箱堆垛
-            CreateBox(root.transform, "CrateA", new Vector3(-9.2f, 0.5f, -3.2f),
-                new Vector3(1.2f, 1f, 1.1f), Quaternion.Euler(0f, 12f, 0f), materials.Wood, 1.2f);
-            CreateBox(root.transform, "CrateB", new Vector3(-9.3f, 0.4f, -4.6f),
-                new Vector3(1f, 0.8f, 0.95f), Quaternion.Euler(0f, -8f, 0f), materials.Wood, 1.2f);
-            CreateBox(root.transform, "CrateC", new Vector3(-7.7f, 0.35f, -3.4f),
-                new Vector3(0.9f, 0.7f, 0.9f), Quaternion.Euler(0f, 24f, 0f), materials.Wood, 1.2f);
-            CreateBox(root.transform, "CrateTop", new Vector3(-9.15f, 1.28f, -3.15f),
-                new Vector3(0.9f, 0.56f, 0.85f), Quaternion.Euler(0f, -15f, 0f), materials.Wood, 1.2f);
+            CreateBox(root.transform, "Vise", new Vector3(benchX - 0.12f, 1.05f, -0.10f),
+                new Vector3(0.24f, 0.2f, 0.3f), Quaternion.identity, materials.SteelDark, 1.4f);
+            triangles += 24f;
 
             return triangles + 120f;
         }
@@ -995,12 +922,7 @@ namespace RoboSim.EditorTools
                 light.bounceIntensity = 1f;
             }
 
-            // 工作台上方线型灯（纯烘焙）
-            CreateBox(root.transform, "BenchLightBody", new Vector3(11.0f, 2.45f, -0.3f),
-                new Vector3(0.16f, 0.08f, 2.0f), Quaternion.identity, materials.SteelDark, 1.2f, false);
-            CreateBox(root.transform, "BenchLightGlass", new Vector3(11.0f, 2.4f, -0.3f),
-                new Vector3(0.12f, 0.03f, 1.9f), Quaternion.identity, materials.LampEmissive, 1.6f, false);
-
+            // 工作台上方照明（灯具模型由 BuildPolyHavenProps 摆放，这里只保留光源）
             var benchGo = new GameObject("BenchLight");
             benchGo.transform.SetParent(root.transform, false);
             benchGo.transform.position = new Vector3(11.0f, 2.36f, -0.3f);
@@ -1025,9 +947,9 @@ namespace RoboSim.EditorTools
             }
 
             // 北墙附属设施：消防软管卷盘、安全告示、配电箱（围栏后方可见）
-            CreateBox(root.transform, "HoseReelCase", new Vector3(5.2f, 1.85f, HalfZ - WallThickness - 0.14f),
+            CreateBox(root.transform, "HoseReelCase", new Vector3(2.1f, 1.85f, HalfZ - WallThickness - 0.14f),
                 new Vector3(0.78f, 0.78f, 0.26f), Quaternion.identity, materials.SteelDark, 1.2f);
-            CreateCylinder(root.transform, "HoseDrum", new Vector3(5.2f, 1.85f, HalfZ - WallThickness - 0.3f),
+            CreateCylinder(root.transform, "HoseDrum", new Vector3(2.1f, 1.85f, HalfZ - WallThickness - 0.3f),
                 0.3f, 0.2f, Quaternion.Euler(90f, 0f, 0f), materials.Cabinet, 1.2f, true, true, 14);
             CreateBox(root.transform, "SafetyPoster", new Vector3(0.7f, 2.35f, HalfZ - WallThickness - 0.04f),
                 new Vector3(0.94f, 0.66f, 0.04f), Quaternion.identity, materials.Safety, 1.4f);
