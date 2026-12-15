@@ -108,8 +108,6 @@ namespace RoboSim.EditorTools
                 bridgeObject.transform.SetParent(managerObject.transform, false);
                 var bridge = bridgeObject.AddComponent<BridgeBehaviour>();
 
-                GameObject mainCameraPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MainCameraPrefabPath);
-                cameraManager.Configure(mainCameraPrefab);
                 simulationManager.Configure(config, dataManager, assetsManager, bridge, cameraManager);
                 root.Configure(new GlobalManagerBase[]
                 {

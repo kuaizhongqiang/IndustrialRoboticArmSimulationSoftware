@@ -39,10 +39,6 @@ namespace RoboSim.App.Managers.Camera
         private const int InactivePriority = 0;
         private const float DefaultFieldOfView = 60f;
 
-        [SerializeField]
-        [Tooltip("Main camera prefab (Camera + CinemachineBrain + AudioListener); defaults to Resources/MainCamera.")]
-        private GameObject _mainCameraPrefab;
-
         private readonly Dictionary<string, CinemachineVirtualCamera> _rigs =
             new Dictionary<string, CinemachineVirtualCamera>(StringComparer.Ordinal);
         private readonly List<string> _rigOrder = new List<string>();
@@ -86,19 +82,12 @@ namespace RoboSim.App.Managers.Camera
             return !string.IsNullOrEmpty(id) && _rigs.TryGetValue(id, out CinemachineVirtualCamera rig) ? rig : null;
         }
 
-        /// <summary>Sets the serialized main camera prefab (asset builder / tests).</summary>
-        /// <param name="prefab">Prefab containing a Camera and optionally a CinemachineBrain.</param>
-        public void Configure(GameObject prefab)
-        {
-            _mainCameraPrefab = prefab;
-        }
-
         /// <inheritdoc/>
         protected override IEnumerator OnInitRoutine()
         {
-            GameObject prefab = _mainCameraPrefab != null
-                ? _mainCameraPrefab
-                : Resources.Load<GameObject>(MainCameraResourceKey);
+            // The main camera prefab is a Resources asset (Resources/MainCamera.prefab), so it
+            // is always resolved by key here; no serialized prefab reference on Manager.prefab.
+            GameObject prefab = Resources.Load<GameObject>(MainCameraResourceKey);
             if (prefab == null)
             {
                 FailureCode = MainCameraMissingCode;
