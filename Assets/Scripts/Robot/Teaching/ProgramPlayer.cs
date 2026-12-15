@@ -141,6 +141,7 @@ namespace RoboSim.Robot.Teaching
         {
             if (_state == PlaybackState.Playing)
             {
+                StopMotionInPlace();
                 SetState(PlaybackState.Paused);
             }
         }
@@ -167,6 +168,10 @@ namespace RoboSim.Robot.Teaching
             if (!keepPose)
             {
                 _sink.ApplyJointState(_initialJoints, JointVector.Zero, JointVector.Zero);
+            }
+            else
+            {
+                StopMotionInPlace();
             }
             _guard.ResetRates();
             SetState(PlaybackState.Idle);
@@ -455,10 +460,20 @@ namespace RoboSim.Robot.Teaching
             _trajectory = null;
             _waitRemaining = 0d;
             _elapsed = 0d;
+            StopMotionInPlace();
             _guard.ResetRates();
             _log?.Log(LogSeverity.Error, ErrorCodes.M6SafetyAbort, message ?? string.Empty);
             _events?.Publish(new SafetyViolationEvent(_robotId, violation, message));
             SetState(PlaybackState.Faulted);
+        }
+
+        /// <summary>
+        /// Zeroes velocity and acceleration while keeping the current joints, so a paused or
+        /// faulted sample never carries motion state from the last active sub-step (P-08).
+        /// </summary>
+        private void StopMotionInPlace()
+        {
+            _sink.ApplyJointState(_sink.Joints, JointVector.Zero, JointVector.Zero);
         }
 
         private void SetState(PlaybackState state)

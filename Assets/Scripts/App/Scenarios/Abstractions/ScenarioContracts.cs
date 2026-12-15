@@ -113,6 +113,9 @@ namespace RoboSim.App.Scenarios.Abstractions
         /// <summary>Advances one fixed step. The host calls this each simulation step.</summary>
         void Advance(double deltaTime);
 
+        /// <summary>Releases subscriptions and scene objects owned by this scenario (P-07).</summary>
+        void Dispose();
+
         /// <summary>Runs fixed steps until the scenario completes or faults.</summary>
         /// <param name="deltaTime">Fixed step in seconds; defaults to the simulation step.</param>
         /// <param name="maxSteps">Safety bound on steps.</param>

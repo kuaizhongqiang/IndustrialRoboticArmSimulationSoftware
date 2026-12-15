@@ -141,6 +141,12 @@ namespace RoboSim.Robot.Teaching.Abstractions
         /// <summary>Upper bound on instructions consumed in one fixed step (protects against zero-length chain).</summary>
         public int MaxInstructionsPerStep { get; set; } = 64;
 
+        /// <summary>
+        /// Jog watchdog lease in fixed steps (P-12). 240 steps = 1 s at 1/240 s. Safety policy
+        /// default, not a physical robot parameter (AR-10); not configurable from robot JSON.
+        /// </summary>
+        public int JogWatchdogSteps { get; set; } = SimConstants.StepsPerSecond;
+
         /// <summary>Returns the speed scale clamped to the configured range.</summary>
         public double ClampSpeedScale(double speedScale)
         {

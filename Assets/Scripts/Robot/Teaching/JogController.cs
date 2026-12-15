@@ -1,5 +1,6 @@
 using System;
 using RoboSim.Core;
+using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
 using RoboSim.Core.Numerics;
 using RoboSim.Robot.Kinematics.Abstractions;
@@ -38,6 +39,7 @@ namespace RoboSim.Robot.Teaching
         private double _lastPenetration;
         private bool _wasColliding;
         private JointVector _previousVelocity;
+        private int _watchdogSteps;
 
         /// <summary>Constructs a jog controller for one robot instance.</summary>
         public JogController(
@@ -95,6 +97,7 @@ namespace RoboSim.Robot.Teaching
             _stopping = false;
             _rampVelocity = 0d;
             _previousVelocity = JointVector.Zero;
+            _watchdogSteps = 0;
             RefreshContactState(_sink.Joints);
         }
 
@@ -114,6 +117,21 @@ namespace RoboSim.Robot.Teaching
             if (!_active || deltaTime <= 0d || double.IsNaN(deltaTime))
             {
                 return;
+            }
+
+            // P-12: engine-side dead-man watchdog. A lost jog.stop must never let the arm jog
+            // until it hits a limit; the lease expires after a fixed number of sub-steps.
+            _watchdogSteps++;
+            int limit = _options.JogWatchdogSteps > 0
+                ? _options.JogWatchdogSteps
+                : SimConstants.StepsPerSecond;
+            if (_watchdogSteps >= limit)
+            {
+                _log?.Log(
+                    LogSeverity.Warning,
+                    ErrorCodes.M6SafetyAbort,
+                    "Jog watchdog expired; motion stopped (P-12).");
+                End();
             }
 
             if (_mode == JogMode.Joint)

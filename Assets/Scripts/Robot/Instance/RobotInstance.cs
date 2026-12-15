@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RoboSim.Core;
 using RoboSim.Core.Events;
 using RoboSim.Core.Numerics;
+using RoboSim.Robot.Dynamics;
 using RoboSim.Robot.Dynamics.Abstractions;
 using RoboSim.Robot.Instance.Abstractions;
 using RoboSim.Robot.Kinematics.Abstractions;
@@ -37,6 +38,9 @@ namespace RoboSim.Robot.Instance
         private JointVector _torques;
         private PayloadState _payload;
         private bool _isColliding;
+        private bool _isSelfColliding;
+        private bool _isNearSingularity;
+        private bool _isOverloaded;
         private string _lastCollisionObjectId = string.Empty;
 
         /// <summary>Constructs a robot instance and its teaching controllers.</summary>
@@ -124,6 +128,18 @@ namespace RoboSim.Robot.Instance
         /// <inheritdoc/>
         public string LastCollisionObjectId => _lastCollisionObjectId;
 
+        /// <summary>True when the last query found a robot self-collision (P-11).</summary>
+        public bool IsSelfColliding => _isSelfColliding;
+
+        /// <inheritdoc/>
+        public bool IsNearSingularity => _isNearSingularity;
+
+        /// <inheritdoc/>
+        public bool IsOverloaded => _isOverloaded;
+
+        /// <inheritdoc/>
+        public bool IsAborted => _programPlayer.State == PlaybackState.Faulted;
+
         /// <inheritdoc/>
         public void AdvanceMotion(double fixedDeltaTime)
         {
@@ -139,6 +155,8 @@ namespace RoboSim.Robot.Instance
             }
 
             _kinematics.Forward(_joints, _linkPoses);
+            // P-09: near-singular flag comes from the calibrated solver, never fabricated.
+            _isNearSingularity = _kinematics.EvaluateSingularity(_joints).IsNearSingular;
         }
 
         /// <inheritdoc/>
@@ -152,10 +170,14 @@ namespace RoboSim.Robot.Instance
             }
 
             CollisionQueryResult result = _collisionWorld.QueryRobot(RobotId, _linkPoses);
-            _isColliding = result.HasCollision;
+            // P-11: self-collision has a real call site; it is OR-ed into the public collision
+            // state and flagged separately for telemetry (M5 requirement).
+            CollisionQueryResult self = _collisionWorld.QuerySelfCollision(RobotId, _linkPoses);
+            _isSelfColliding = self.HasCollision;
+            _isColliding = result.HasCollision || self.HasCollision;
             _lastCollisionObjectId = result.HasCollision && result.Contacts.Count > 0
                 ? result.Contacts[0].OtherObjectId
-                : string.Empty;
+                : self.HasCollision ? "self" : string.Empty;
         }
 
         /// <inheritdoc/>
@@ -164,6 +186,12 @@ namespace RoboSim.Robot.Instance
             if (_dynamics == null)
             {
                 return;
+            }
+
+            // P-09: payload overload is evaluated from the real configured rating/tolerance.
+            if (_dynamics is InverseDynamicsSolver solver)
+            {
+                _isOverloaded = solver.EvaluateOverload(_payload).IsOverloaded;
             }
 
             Result<JointVector> torque = _dynamics.Compute(_joints, _velocities, _accelerations, _payload);
@@ -187,6 +215,9 @@ namespace RoboSim.Robot.Instance
             _torques = JointVector.Zero;
             _payload = _defaultPayload;
             _isColliding = false;
+            _isSelfColliding = false;
+            _isNearSingularity = false;
+            _isOverloaded = false;
             _lastCollisionObjectId = string.Empty;
             _kinematics.Forward(_joints, _linkPoses);
             if (ProgramPlayer.State != PlaybackState.Idle)

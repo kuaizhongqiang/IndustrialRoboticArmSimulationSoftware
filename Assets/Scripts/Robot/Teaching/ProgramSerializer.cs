@@ -115,6 +115,13 @@ namespace RoboSim.Robot.Teaching
                 return Result<bool>.Fail(ErrorCodes.M6InvalidProgram, "Save path is empty.");
             }
 
+            string json = WriteJson(program);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // AR-13 / P-03: direct System.IO writes do not exist in WebGL. The page exports the
+            // JSON produced by WriteJson() via a Blob download instead; never pretend it saved.
+            return Result<bool>.Fail(ErrorCodes.M6FileNotFound,
+                "Direct file save is unavailable in WebGL; use WriteJson() and a Blob download.");
+#else
             try
             {
                 string directory = Path.GetDirectoryName(path);
@@ -122,7 +129,6 @@ namespace RoboSim.Robot.Teaching
                 {
                     Directory.CreateDirectory(directory);
                 }
-                string json = WriteJson(program);
                 File.WriteAllText(path, json, new UTF8Encoding(false));
                 return Result<bool>.Ok(true);
             }
@@ -131,6 +137,7 @@ namespace RoboSim.Robot.Teaching
                 return Result<bool>.Fail(ErrorCodes.M6FileNotFound,
                     $"Program file cannot be written: {exception.Message}");
             }
+#endif
         }
 
         /// <summary>Serializes a program to JSON text.</summary>

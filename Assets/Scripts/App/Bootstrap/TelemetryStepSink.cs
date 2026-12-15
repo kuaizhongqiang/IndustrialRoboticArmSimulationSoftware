@@ -106,7 +106,14 @@ namespace RoboSim.App.Bootstrap
             }
             _wasRecording = recording;
 
-            bool sampleThisStep = recording && (++_stepCounter % _sampleEveryNSteps) == 0;
+            // P-09: use the divisor of the active recording session so the CSV header and the
+            // actual sampling can never disagree.
+            int divisor = recording ? _recorder.SampleEveryNSteps : _sampleEveryNSteps;
+            if (divisor <= 0)
+            {
+                divisor = _sampleEveryNSteps;
+            }
+            bool sampleThisStep = recording && (++_stepCounter % divisor) == 0;
 
             IReadOnlyList<IRobotInstance> instances = _registry.SnapshotOrdered();
             for (int i = 0; i < instances.Count; i++)
@@ -128,6 +135,25 @@ namespace RoboSim.App.Bootstrap
                 ? _cycleTimingProvider(robotId)
                 : (0d, 0);
 
+            // P-09: status flags come from real instance state, never fabricated constants.
+            SampleFlags flags = SampleFlags.TorqueValid;
+            if (instance.IsColliding || instance.IsSelfColliding)
+            {
+                flags |= SampleFlags.CollisionActive;
+            }
+            if (instance.IsNearSingularity)
+            {
+                flags |= SampleFlags.NearSingularity;
+            }
+            if (instance.IsOverloaded)
+            {
+                flags |= SampleFlags.Overload;
+            }
+            if (instance.IsAborted)
+            {
+                flags |= SampleFlags.Aborted;
+            }
+
             return new TelemetrySample(
                 _clock.SimulationTime,
                 _clock.FrameIndex,
@@ -138,7 +164,7 @@ namespace RoboSim.App.Bootstrap
                 instance.TcpPose,
                 cycleTime,
                 cycleId,
-                SampleFlags.TorqueValid);
+                flags);
         }
     }
 }

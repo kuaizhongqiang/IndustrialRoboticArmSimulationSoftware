@@ -105,6 +105,8 @@ namespace RoboSim.Tests.EditMode.Scenarios.Support
             /// <inheritdoc/>
             public bool IsRecording { get; private set; }
             /// <inheritdoc/>
+            public int SampleEveryNSteps => 4;
+            /// <inheritdoc/>
             public long SampleCount { get; private set; }
             /// <inheritdoc/>
             public TelemetrySample? Latest => null;

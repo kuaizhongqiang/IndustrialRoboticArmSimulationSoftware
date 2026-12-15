@@ -77,6 +77,9 @@ namespace RoboSim.Telemetry.Abstractions
         /// <summary>Whether a recording session is active.</summary>
         bool IsRecording { get; }
 
+        /// <summary>Effective sampling divisor of the active session (P-09).</summary>
+        int SampleEveryNSteps { get; }
+
         /// <summary>Total number of samples accepted by the recorder.</summary>
         long SampleCount { get; }
 
