@@ -1,7 +1,7 @@
 # 工业机械臂仿真软件 · 文档中心
 
 > 文档编号：DOC-INDEX-000
-> 版本：v0.9
+> 版本：v1.0
 > 状态：已定稿
 > 最后更新：2026-12-15
 > 上游来源：《工业机械臂仿真软件需求文档（基础版）》V0.2
@@ -36,8 +36,8 @@
 
 | 编号 | 文档 | 内容摘要 | 状态 |
 | --- | --- | --- | --- |
-| DOC-ARCH-001 | [总体架构设计](02-架构/总体架构设计.md) | 4 层 10 模块、依赖规则、部署视图 | 草稿 |
-| DOC-ARCH-002 | [模块接口契约](02-架构/模块接口契约.md) | 模块间对外接口、数据契约、事件与错误码 | 草稿 |
+| DOC-ARCH-001 | [总体架构设计](02-架构/总体架构设计.md) | 4 层 10 模块 + 阶段 R 引擎外壳（§2.5：Setup/GlobalXxxMgr/Controllers、两场景、Cinemachine/Addressables、桥协程、Web 启动节奏）、依赖规则、部署视图 | 草稿 |
+| DOC-ARCH-002 | [模块接口契约](02-架构/模块接口契约.md) | 模块间对外接口、数据契约、事件与错误码；§13 阶段 R App 外壳服务与桥适配 | 草稿 |
 | DOC-ARCH-003 | [仿真时钟与实例模型](02-架构/仿真时钟与实例模型.md) | 固定步长时钟、确定性与多实例调度 | 草稿 |
 
 ### 2.4 模块设计（M1–M12）
@@ -72,7 +72,7 @@
 
 | 编号 | 文档 | 内容摘要 | 状态 |
 | --- | --- | --- | --- |
-| DOC-ENG-001 | [工程结构与编码规范](05-工程/工程结构与编码规范.md) | 程序集划分、命名、目录规范 | 草稿 |
+| DOC-ENG-001 | [工程结构与编码规范](05-工程/工程结构与编码规范.md) | 程序集划分（Core/ 仓库根、App 外壳/Managers/Controllers/Gateway/Presentation）、命名、目录规范、阶段 R 门禁检查 | 草稿 |
 | DOC-ENG-002 | [测试与验收策略](05-工程/测试与验收策略.md) | 单元/集成/数据比对与验收门禁 | 草稿 |
 
 ### 2.7 计划
@@ -126,6 +126,8 @@
 | `contracts/bridge.json` | 桥消息唯一真源（36 消息）；生成物 `Assets/Scripts/Bridge/Generated/BridgeProtocol.g.cs` 与 `web/contracts/index.ts` 禁止手改 |
 | `Tools/generate-contract.mjs` / `Tools/verify-contract.mjs` | 契约生成与门禁（不一致退出码 1） |
 | `Tools/check-links.mjs` | 文档链接与锚点门禁（相对链接 + `#anchor`） |
+| `Tools/verify-addressables-build.mjs` | Addressables catalog/bundles 与 WebGL 产物 HTTP + SHA-256 校验 |
+| `Tools/verify-gates.mjs` / `Tools/GATES.md` | 阶段 R 宿主侧一键门禁（契约/链接/web/AA/CLI）与完整阶段门禁清单、验收记录 |
 | `Tools/build_models.py` 等 12 个 Python 脚本 | 机型资源管线（抓取、减面、UV、PBR、参数估算） |
 | `cli/` | `robo-cli`：无头 CLI 与本地控制通道（见 [cli/README.md](../cli/README.md)） |
 | `web/` | 浏览器前端（Vite + TypeScript，零运行时依赖） |
@@ -227,3 +229,4 @@
 | v0.7 | 2026-12-15 | 按用户反馈修订 DOC-REV-004/005：Addressables 与 Cinemachine 作为基础设施纳入；重写/新增提问 | AI 协作 |
 | v0.8 | 2026-12-15 | 用户逐题答复后 DOC-REV-004/005 定稿为 v1.0（决议摘要、版本选型、Resources 预制体约定、实施边界） | AI 协作 |
 | v0.9 | 2026-12-15 | 新增执行计划 `2026-12-15-refactor-execution.md`（阶段 R：W1–W12 执行分工、阶段验收点） | AI 协作 |
+| v1.0 | 2026-12-15 | 阶段 R 文档同步（W11）：DOC-ARCH-001/002、DOC-ENG-001 摘要更新为阶段 R 架构（仓库根 `Core/`、`0_Setup`/`1_MainContent`、`Resources` 预制体、GlobalXxxMgr + Controllers、Cinemachine/Addressables、桥协程、Web 全栈同步）；§2.12 补 AA 校验与门禁工具；AGENTS.md v1.5（AR-14/16/17、目录图、校验与门禁）同批修订 | AI 协作 |
