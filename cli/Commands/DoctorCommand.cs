@@ -23,7 +23,7 @@ namespace RoboSim.Cli.Commands
 
             int robotConfigs = CountFiles(robotsDirectory, "*.json", true);
             int scenarios = CountFiles(scenariosDirectory, "*.json", true);
-            string? coreDirectory = root == null ? null : Path.Combine(root, "Assets", "Scripts", "Core");
+            string? coreDirectory = root == null ? null : Path.Combine(root, "Core");
             int coreFiles = CountFiles(coreDirectory ?? string.Empty, "*.cs", true);
             bool coreNoEngine = true;
             string coreAsmdef = coreDirectory == null ? string.Empty : Path.Combine(coreDirectory, "RoboSim.Core.asmdef");
@@ -52,7 +52,7 @@ namespace RoboSim.Cli.Commands
                 ["core"] = new JsonObject
                 {
                     ["referenced"] = true,
-                    ["assembly"] = "RoboSim.Core（cli/Core/RoboSim.Core.csproj ← Assets/Scripts/Core/**）",
+                    ["assembly"] = "RoboSim.Core（cli/Core/RoboSim.Core.csproj ← Core/**；Unity 经本地包 com.robosim.core 引用同一份源码）",
                     ["sourcesPresent"] = coreFiles > 0,
                     ["sourceFileCount"] = coreFiles,
                     ["noEngineReferences"] = coreNoEngine,
@@ -161,7 +161,7 @@ namespace RoboSim.Cli.Commands
 
             JsonObject core = (JsonObject)report["core"]!;
             output.Section("Core");
-            output.Human("  程序集引用  RoboSim.Core（cli/Core 编译 Assets/Scripts/Core/**）");
+            output.Human("  程序集引用  RoboSim.Core（cli/Core 编译仓库根 Core/**）");
             output.Human("  源码        " + ((bool)core["sourcesPresent"]! ? "存在" : "缺失"));
             output.Human("  .cs 文件数  " + core["sourceFileCount"]);
             output.Human("  noEngineReferences " + ((bool)core["noEngineReferences"]! ? "true" : "false"));

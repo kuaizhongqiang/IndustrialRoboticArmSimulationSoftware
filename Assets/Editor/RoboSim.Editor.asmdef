@@ -1,7 +1,7 @@
 {
   "name": "RoboSim.Editor",
   "rootNamespace": "RoboSim.Editor",
-  "references": ["RoboSim.Core", "RoboSim.Telemetry", "RoboSim.Unity", "RoboSim.Robot.Abstractions", "RoboSim.World.Abstractions", "RoboSim.Robot", "RoboSim.Robot.Unity", "RoboSim.World", "RoboSim.App"],
+  "references": ["RoboSim.Core", "RoboSim.Telemetry", "RoboSim.Unity", "RoboSim.Robot.Abstractions", "RoboSim.World.Abstractions", "RoboSim.Robot", "RoboSim.Robot.Unity", "RoboSim.World", "RoboSim.App", "Unity.Addressables", "Unity.Addressables.Editor"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

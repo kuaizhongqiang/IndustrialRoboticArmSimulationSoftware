@@ -1,7 +1,7 @@
 {
   "name": "RoboSim.Unity",
   "rootNamespace": "RoboSim.Unity",
-  "references": ["RoboSim.Core"],
+  "references": ["RoboSim.Core", "RoboSim.World", "RoboSim.World.Abstractions", "RoboSim.Robot.Abstractions"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

@@ -19,14 +19,14 @@ namespace RoboSim.Robot.Instance
     public sealed class RobotInstanceFactory : IRobotInstanceFactory
     {
         private readonly IRobotModelLoader _loader;
-        private readonly ICollisionWorld _collisionWorld;
+        private readonly ICollisionQuery _collisionWorld;
         private readonly ISimulationEventBus _events;
         private readonly ILogSink _log;
 
         /// <summary>Constructs the factory.</summary>
         public RobotInstanceFactory(
             IRobotModelLoader loader,
-            ICollisionWorld collisionWorld = null,
+            ICollisionQuery collisionWorld = null,
             ISimulationEventBus events = null,
             ILogSink log = null)
         {

@@ -16,7 +16,7 @@ dotnet run --project cli -- sim run --model Assets/Robots/IRB1200/irb1200_5_90.j
 | 文件 | 作用 |
 | --- | --- |
 | `cli/RoboSim.Cli.csproj` | 可执行文件 `robo-cli` |
-| `cli/Core/RoboSim.Core.csproj` | 把 `Assets/Scripts/Core/**` 编译成 `RoboSim.Core.dll`（只读引用源码，排除 `Editor/`） |
+| `cli/Core/RoboSim.Core.csproj` | 把仓库根 `Core/**` 编译成 `RoboSim.Core.dll`（只读引用源码，排除 `Editor/`）；Unity 经本地 UPM 包 `com.robosim.core`（`file:../Core`）编译同一份源码 |
 | `cli/Telemetry/RoboSim.Telemetry.csproj` | 把 `Assets/Scripts/Telemetry/**` 编译成 `RoboSim.Telemetry.dll` |
 
 两个共享项目**必须**放在子目录：

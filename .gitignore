@@ -123,3 +123,7 @@ Desktop.ini
 
 # Pipeline scratch: AI texture sources, unwrapped FBX backups
 /Tools/.work/
+
+# Addressables content-state binary (generated; no content-update workflow in stage R, Q27)
+/Assets/AddressableAssetsData/*/addressables_content_state.bin
+/Assets/AddressableAssetsData/*/addressables_content_state.bin.meta

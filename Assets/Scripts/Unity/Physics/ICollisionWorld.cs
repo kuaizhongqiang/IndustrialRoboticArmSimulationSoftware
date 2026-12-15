@@ -1,16 +1,17 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using RoboSim.Core;
-using RoboSim.Core.Numerics;
 using CorePose = RoboSim.Core.Numerics.Pose;
 using UnityEngine;
 
 namespace RoboSim.World.Collision.Abstractions
 {
     /// <summary>
-    /// Read-only collision world (M05). Queries never mutate scene objects or robot state;
-    /// robot proxy pose updates are an internal implementation detail.
+    /// Unity Physics backed collision world contract (M05, adapter layer). Queries never mutate
+    /// scene objects or robot state; robot proxy pose updates are an internal implementation
+    /// detail. The pure query surface is <see cref="ICollisionQuery"/> so engine-independent
+    /// assemblies (Robot, World) never depend on UnityEngine.
     /// </summary>
-    public interface ICollisionWorld
+    public interface ICollisionWorld : ICollisionQuery
     {
         /// <summary>Registers a scene object; duplicate or null-collider objects are rejected with a warning.</summary>
         void RegisterSceneObject(SceneObjectDescriptor descriptor);
@@ -29,12 +30,6 @@ namespace RoboSim.World.Collision.Abstractions
 
         /// <summary>Unregisters a robot and releases its layer slot.</summary>
         void UnregisterRobot(int robotId);
-
-        /// <summary>Robot-vs-scene (and robot-vs-other-robot) query at the supplied link poses.</summary>
-        CollisionQueryResult QueryRobot(int robotId, IReadOnlyList<CorePose> linkPoses);
-
-        /// <summary>Self-collision query; adjacent links are exempt.</summary>
-        CollisionQueryResult QuerySelfCollision(int robotId, IReadOnlyList<CorePose> linkPoses);
 
         /// <summary>Replaces the layer detection matrix.</summary>
         void SetLayerMatrix(CollisionLayerMatrix matrix);
