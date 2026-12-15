@@ -124,7 +124,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1490332472
+--- !u!1 &1574345526
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -132,8 +132,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 7
   m_Component:
-  - component: {fileID: 1490332474}
-  - component: {fileID: 1490332473}
+  - component: {fileID: 1574345528}
+  - component: {fileID: 1574345527}
   m_Layer: 0
   m_HasEditorInfo: 1
   m_Name: Setup
@@ -142,28 +142,28 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1490332473
+--- !u!114 &1574345527
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1490332472}
+  m_GameObject: {fileID: 1574345526}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3aac60bbee8465c4da7c8a24c3b8cd83, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   _bootConfig: {fileID: 11400000, guid: d4bab73bf55fde345a061ef12c028280, type: 2}
-  _managerRoot: {fileID: 1552586486}
+  _managerRoot: {fileID: 2077899050}
   _autoBoot: 1
---- !u!4 &1490332474
+--- !u!4 &1574345528
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1490332472}
+  m_GameObject: {fileID: 1574345526}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -172,7 +172,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &1552586485
+--- !u!1001 &2077899049
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -240,11 +240,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 562acb9f9072ad044804558afdf70120, type: 3}
---- !u!114 &1552586486 stripped
+--- !u!114 &2077899050 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 4766565090773876518, guid: 562acb9f9072ad044804558afdf70120,
     type: 3}
-  m_PrefabInstance: {fileID: 1552586485}
+  m_PrefabInstance: {fileID: 2077899049}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
   m_Enabled: 1
@@ -256,5 +256,5 @@ MonoBehaviour:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1552586485}
-  - {fileID: 1490332474}
+  - {fileID: 2077899049}
+  - {fileID: 1574345528}

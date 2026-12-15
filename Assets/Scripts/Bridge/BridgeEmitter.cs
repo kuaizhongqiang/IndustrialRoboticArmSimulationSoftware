@@ -52,6 +52,40 @@ namespace RoboSim.Bridge
         /// <summary>Number of message types currently holding a merged (not yet sent) payload.</summary>
         public int PendingTypeCount => _pending.Count;
 
+        /// <summary>
+        /// Raised when a merged payload is queued for a future due time. The host (W8) uses it to
+        /// schedule a coroutine that wakes exactly when the window elapses instead of polling
+        /// from an Update loop.
+        /// </summary>
+        public event Action PendingScheduled;
+
+        /// <summary>
+        /// Seconds until the earliest queued merged payload becomes due; <c>null</c> when nothing
+        /// is pending. Never negative.
+        /// </summary>
+        /// <returns>Delay in seconds or null.</returns>
+        public double? SecondsUntilNextDue()
+        {
+            if (_pendingOrder.Count == 0)
+            {
+                return null;
+            }
+
+            double now = _nowSeconds();
+            double earliest = double.PositiveInfinity;
+            for (int index = 0; index < _pendingOrder.Count; index++)
+            {
+                PendingMessage pending = _pending[_pendingOrder[index]];
+                if (pending.DueSeconds < earliest)
+                {
+                    earliest = pending.DueSeconds;
+                }
+            }
+
+            double delay = earliest - now;
+            return delay > 0d ? delay : 0d;
+        }
+
         /// <inheritdoc/>
         public void Emit(string type, object payload)
         {
@@ -82,6 +116,7 @@ namespace RoboSim.Bridge
 
             _pending[type] = new PendingMessage(payload, lastSent + ThrottleWindowSeconds);
             _pendingOrder.Add(type);
+            PendingScheduled?.Invoke();
         }
 
         /// <inheritdoc/>

@@ -6,14 +6,14 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.scene
-    guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 1
     path: Assets/Scenes/0_Setup.scene
     guid: 6cfb63a529f533d45a0f2941e8d6f76c
   - enabled: 1
     path: Assets/Scenes/1_MainContent.scene
     guid: 2df79912514f6344da6d4d84fb4602e1
+  - enabled: 0
+    path: Assets/Scenes/SampleScene.scene
+    guid: 99c9720ab356a0642a771bea13969a05
   m_BuildProfiles: []
   m_configObjects:
     com.unity.addressableassets: {fileID: 11400000, guid: ce1785cfcca8b034897b490474cc7436,

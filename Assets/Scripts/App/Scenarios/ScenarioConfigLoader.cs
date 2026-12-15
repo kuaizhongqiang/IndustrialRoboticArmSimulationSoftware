@@ -44,6 +44,25 @@ namespace RoboSim.App.Scenarios
             }
         }
 
+        /// <summary>
+        /// Loads a scenario configuration from JSON text read asynchronously (W7) and resolves its
+        /// relative <c>model_config</c> / <c>prefab</c> / <c>program</c> paths against
+        /// <paramref name="baseDirectory"/>.
+        /// </summary>
+        /// <param name="json">Scenario JSON text.</param>
+        /// <param name="baseDirectory">Directory the scenario JSON was read from; empty skips resolution.</param>
+        /// <returns>Parsed configuration or a failure result.</returns>
+        public Result<ScenarioConfig> LoadFromJson(string json, string baseDirectory)
+        {
+            Result<ScenarioConfig> result = LoadFromJson(json);
+            if (result.IsSuccess && !string.IsNullOrEmpty(baseDirectory))
+            {
+                ResolveRelativePaths(result.Value, baseDirectory);
+            }
+
+            return result;
+        }
+
         /// <summary>Loads a scenario configuration from JSON text.</summary>
         public Result<ScenarioConfig> LoadFromJson(string json)
         {
