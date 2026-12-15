@@ -119,6 +119,7 @@ export function createBootScreen(options: BootScreenOptions = {}): BootScreenVie
   el.hidden = true;
 
   let lastStatus: ViewStatus = 'idle';
+  let dismissed = false;
 
   const paint = (input: BootScreenInput): void => {
     lastStatus = input.status;
@@ -130,7 +131,12 @@ export function createBootScreen(options: BootScreenOptions = {}): BootScreenVie
     readySection.hidden = !isReady;
     fatalSection.hidden = !isFatal;
 
-    el.hidden = false;
+    // 进入仿真后遮罩保持隐藏：后续 state.snapshot 触发的重绘不得把遮罩再盖回按钮上。
+    // fatal 出现时重新显示，保证失败路径不停留在遮罩之外。
+    if (!isReady) {
+      dismissed = false;
+    }
+    el.hidden = dismissed;
 
     if (isReady) {
       title.textContent = '就绪';
@@ -174,6 +180,7 @@ export function createBootScreen(options: BootScreenOptions = {}): BootScreenVie
       paint({ status: lastStatus });
     },
     hide(): void {
+      dismissed = true;
       el.hidden = true;
     },
   };

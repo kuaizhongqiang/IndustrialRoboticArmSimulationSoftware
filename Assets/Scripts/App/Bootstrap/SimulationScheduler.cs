@@ -73,15 +73,7 @@ namespace RoboSim.App.Bootstrap
             long startTimestamp = _profiler != null ? Stopwatch.GetTimestamp() : 0L;
 
             // P-01: execute due commands at the step boundary, before motion, in FIFO order.
-            if (_commandQueue != null && _commandExecutor != null)
-            {
-                long frame = _clock != null ? _clock.FrameIndex : long.MaxValue;
-                SimulationCommand[] due = _commandQueue.DequeueDue(frame);
-                for (int i = 0; i < due.Length; i++)
-                {
-                    _commandExecutor(due[i]);
-                }
-            }
+            ProcessPendingCommands();
 
             IReadOnlyList<IRobotInstance> instances = _registry.SnapshotOrdered();
 
@@ -109,6 +101,27 @@ namespace RoboSim.App.Bootstrap
                 double milliseconds =
                     (Stopwatch.GetTimestamp() - startTimestamp) * 1000d / Stopwatch.Frequency;
                 _profiler.RecordStep(milliseconds);
+            }
+        }
+
+        /// <summary>
+        /// Executes commands that are due at the current frame in FIFO order. Called by
+        /// <see cref="OnStep"/> at the step boundary while Running, and directly by the host on
+        /// frames where the clock produces no step (Paused/Stopped) so that <c>sim.resume</c>,
+        /// <c>sim.step</c>, <c>telemetry.export</c> and other commands cannot deadlock in the queue.
+        /// </summary>
+        public void ProcessPendingCommands()
+        {
+            if (_commandQueue == null || _commandExecutor == null)
+            {
+                return;
+            }
+
+            long frame = _clock != null ? _clock.FrameIndex : long.MaxValue;
+            SimulationCommand[] due = _commandQueue.DequeueDue(frame);
+            for (int i = 0; i < due.Length; i++)
+            {
+                _commandExecutor(due[i]);
             }
         }
     }

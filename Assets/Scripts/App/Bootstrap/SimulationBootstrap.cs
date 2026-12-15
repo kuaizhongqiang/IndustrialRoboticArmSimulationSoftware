@@ -7,7 +7,11 @@ using RoboSim.Core;
 using RoboSim.Core.Events;
 using RoboSim.Robot.Instance;
 using RoboSim.Robot.Instance.Abstractions;
+using RoboSim.Robot.Kinematics;
+using RoboSim.Robot.Kinematics.Abstractions;
 using RoboSim.Robot.Model;
+using RoboSim.Robot.Model.Unity;
+using RoboSim.Telemetry.Abstractions;
 using RoboSim.Telemetry.Implementation;
 using RoboSim.World.Collision;
 using RoboSim.World.Collision.Abstractions;
@@ -43,10 +47,18 @@ namespace RoboSim.App.Bootstrap
         [Tooltip("Starts the clock on scene start.")]
         private bool _startRunning = true;
 
+        [SerializeField]
+        [Tooltip("Visual robot prefab (P-02). When assigned, its collision proxies are registered and a RobotView drives the links; when empty the run stays headless.")]
+        private GameObject _robotPrefab;
+
         private RobotInstanceRegistry _registry;
         private ISimulationEventBus _events;
         private RobotInstanceFactory _factory;
         private SimulationBridgeAdapter _bridgeAdapter;
+        private CollisionWorld _collisionWorld;
+        private ILogSink _log;
+        private GameObject _spawnedRobot;
+        private bool _robotRegistered;
 
         /// <summary>Composition root built in Awake; null before that.</summary>
         public SimulationHost Host { get; private set; }
@@ -60,14 +72,15 @@ namespace RoboSim.App.Bootstrap
         private void Awake()
         {
             var log = new UnityLogSink();
+            _log = log;
             _registry = new RobotInstanceRegistry();
             _events = new SimulationEventBus();
-            var collision = new CollisionWorld(log: log);
+            _collisionWorld = new CollisionWorld(log: log);
 
             Host = new SimulationHost(
                 new SimulationClock(log),
                 _registry,
-                collision,
+                _collisionWorld,
                 new TelemetryRecorder(log),
                 new LiveTelemetry(),
                 _events,
@@ -76,7 +89,7 @@ namespace RoboSim.App.Bootstrap
                 ProvideCycleTiming);
             Host.InitializeStepHooks();
 
-            _factory = new RobotInstanceFactory(new RobotModelLoader(log), collision, _events, log);
+            _factory = new RobotInstanceFactory(new RobotModelLoader(log), _collisionWorld, _events, log);
         }
 
         private void Start()
@@ -100,8 +113,7 @@ namespace RoboSim.App.Bootstrap
                 yield break;
             }
 
-            string resourceRoot = AsyncTextLoader.Normalize(
-                System.IO.Path.GetDirectoryName(_modelConfigPath) ?? string.Empty);
+            string resourceRoot = ResolveMeshResourceRoot();
             Result<IRobotInstance> created =
                 _factory.CreateFromJson(modelJson, resourceRoot, _robotId, null);
             if (!created.IsSuccess)
@@ -113,6 +125,8 @@ namespace RoboSim.App.Bootstrap
 
             Robot = created.Value;
             _registry.Register(Robot);
+            Host.Recorder.Start(_robotId, new TelemetryOptions());
+            SpawnVisualRobot();
 
             WireBridge();
 
@@ -138,6 +152,81 @@ namespace RoboSim.App.Bootstrap
             {
                 Host.Clock.Start();
             }
+        }
+
+        /// <summary>
+        /// Resolves the directory that holds the model configuration and its meshes for the V-09
+        /// existence probe. The configured path is project-relative ("Assets/..."), so on
+        /// editor/standalone it is anchored to the project root (parent of
+        /// <see cref="Application.dataPath"/>) instead of the process working directory. On WebGL
+        /// meshes are baked into the build and cannot be probed on disk, so an empty root skips
+        /// the probe (the prefab check V-09/ERR-M1-007 still runs at the Unity boundary).
+        /// </summary>
+        private string ResolveMeshResourceRoot()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return string.Empty;
+#else
+            string directory = System.IO.Path.GetDirectoryName(_modelConfigPath) ?? string.Empty;
+            if (System.IO.Path.IsPathRooted(directory))
+            {
+                return directory;
+            }
+            string projectRoot = System.IO.Path.GetDirectoryName(Application.dataPath) ?? string.Empty;
+            return System.IO.Path.GetFullPath(System.IO.Path.Combine(projectRoot, directory));
+#endif
+        }
+
+        /// <summary>
+        /// P-01 / P-02 runtime assembly: instantiates the visual robot prefab, registers its
+        /// colliders in the collision world (so collision queries observe the real robot) and
+        /// binds a <see cref="RobotView"/> that drives J1..J6 in <c>LateUpdate</c>. When no
+        /// prefab is assigned the composition runs headless.
+        /// </summary>
+        private void SpawnVisualRobot()
+        {
+            if (_robotPrefab == null)
+            {
+                Debug.LogWarning("[RoboSim] No visual robot prefab assigned; rendering and collision registration skipped (P-02).");
+                return;
+            }
+
+            Result<RobotSpawn> spawn = new RobotFactory().Create(
+                Robot.Model, _robotPrefab, null, Vector3.zero, Quaternion.identity);
+            if (!spawn.IsSuccess)
+            {
+                Debug.LogError("[" + spawn.ErrorCode + "] " + spawn.Message);
+                return;
+            }
+
+            RobotSpawn value = spawn.Value;
+            _spawnedRobot = value.Root;
+
+            Result<bool> registered = _collisionWorld.RegisterRobot(_robotId, value.LinkColliders);
+            if (!registered.IsSuccess)
+            {
+                Debug.LogWarning("[" + registered.ErrorCode + "] " + registered.Message);
+            }
+            else
+            {
+                _robotRegistered = registered.Value;
+            }
+
+            Result<IKinematicsSolver> kinematics = KinematicsFactory.Create(Robot.Model, null, null, _log);
+            if (!kinematics.IsSuccess)
+            {
+                Debug.LogError("[" + kinematics.ErrorCode + "] " + kinematics.Message);
+                return;
+            }
+
+            var links = new Transform[value.JointTransforms.Count];
+            for (int i = 0; i < links.Length; i++)
+            {
+                links[i] = value.JointTransforms[i];
+            }
+            RobotView view = value.Root.AddComponent<RobotView>();
+            view.SetLinks(links);
+            view.Bind(Robot, kinematics.Value, Host.Clock);
         }
 
         /// <summary>
@@ -247,6 +336,16 @@ namespace RoboSim.App.Bootstrap
             _bridgeAdapter?.Dispose();
             Scenario?.Dispose();
             Scenario = null;
+            if (_robotRegistered)
+            {
+                _collisionWorld?.UnregisterRobot(_robotId);
+                _robotRegistered = false;
+            }
+            if (_spawnedRobot != null)
+            {
+                Destroy(_spawnedRobot);
+                _spawnedRobot = null;
+            }
         }
     }
 }

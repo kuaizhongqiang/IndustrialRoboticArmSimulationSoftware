@@ -80,6 +80,8 @@ export const UNITY_BUILD = {
     dataUrl: 'assets/WebGL/Build.data',
     frameworkUrl: 'assets/WebGL/Build.framework.js',
     codeUrl: 'assets/WebGL/Build.wasm',
+    // 构建产物把 StreamingAssets 放在 assets/WebGL/StreamingAssets（与 loader 同目录）。
+    streamingAssetsUrl: 'assets/WebGL/StreamingAssets',
   },
 } as const;
 
@@ -202,4 +204,5 @@ export const UNITY_BUILD_PATHS: UnityBuildPaths = {
   dataUrl: UNITY_BUILD.config.dataUrl,
   frameworkUrl: UNITY_BUILD.config.frameworkUrl,
   codeUrl: UNITY_BUILD.config.codeUrl,
+  streamingAssetsUrl: UNITY_BUILD.config.streamingAssetsUrl,
 };

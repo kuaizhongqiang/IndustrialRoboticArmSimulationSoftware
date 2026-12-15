@@ -54,3 +54,32 @@ Unity 侧仅执行 Overlap/ComputePenetration 查询并把结果转换回 double
 P-22 的阈值 1e-4 m 是 double 阈值，但必须大于 float 在 1 m 附近的 ULP（约 1.2e-7 m），
 否则“阈值”在查询精度内不可复现。此口径为过渡期解释，规则正文以 AGENTS.md 为准；
 如需正式修订 AR-04/AR-05，按 AGENTS §1.3 提交人工确认，不在本记录内改规则。
+
+## 6. 收尾补记：实机链路修复与验证（2026-12-15 下午）
+
+### 6.1 本轮补齐的运行时缺口
+
+| 类别 | 文件 | 改动 |
+| --- | --- | --- |
+| WebGL 页面宿主 | `web/src/unity/pageHost.ts`（新增）、`web/src/app/bootstrap.ts`、`web/src/env.d.ts` | 加载前安装 `window.__roboBridge`（`send` 封 `{v,type,payload,id?}` 经 `SendMessage('Bridge','OnBridgeMessage')`；`attach` 接收 Unity 实例）并调用 `session.start()`；覆盖 `ERR-M11-002` |
+| WebGL 静态资源路径 | `web/src/config/app.ts` | `UNITY_BUILD` / `UNITY_BUILD_PATHS` 补 `streamingAssetsUrl: 'assets/WebGL/StreamingAssets'`，配置 JSON 不再回退下载到 index.html（原 `ERR-M1-001`） |
+| 页面遮罩/抽屉 | `web/src/views/bootScreen.ts`、`web/src/views/teachDrawer.ts`、`web/src/styles/layout.css` | “进入仿真”后遮罩保持隐藏（此前每次快照重绘把遮罩盖回）；示教抽屉按 M10 §3 默认收起，不再遮挡底栏导出；画布加定位与 z-index 避免被 `.stage__backdrop` 盖住 |
+| 引擎快照契约 | `Assets/Scripts/App/SimulationBridgeAdapter.cs` | `state.snapshot` 补 `robot.tcp`（mm/deg/toolName）与 `bridge` 计数器；`velocities`/`torques` 取实例真实值（deg/s、N·m），不再写死 0 |
+| 遥测导出 | `Assets/Scripts/App/SimulationBridgeAdapter.cs`、`Assets/Scripts/App/Bootstrap/SimulationBootstrap.cs` | 启动 `TelemetryRecorder`；`telemetry.export` 用 `CsvExporter.ExportToBytes` 生成 CSV 并按 32 KiB base64 分块 `EmitImmediate` 发 `telemetry.data` |
+| 暂停态命令死锁 | `Assets/Scripts/App/Bootstrap/SimulationScheduler.cs`、`SimulationHost.cs` | `ProcessPendingCommands()` 抽出；`Clock.State != Running` 的帧也排空命令队列（修复 `sim.step` 暂停后 `sim.resume`/`telemetry.export` 卡死） |
+| 可视机器人与碰撞注册 | `Assets/Scripts/App/Bootstrap/SimulationBootstrap.cs`、`Assets/Scenes/SampleScene.scene` | 新增 `_robotPrefab` 序列化字段（SampleScene 绑定 `IRB1200.prefab`）；实例化 `RobotFactory`、`CollisionWorld.RegisterRobot` 注册碰撞体、挂 `RobotView` 并驱动 J1–J6（消除每步 `ERR-M5-001`） |
+| WebGL 着色器变体 | `Assets/Shaders/HDRPStandard/HDRPStandardAuxPasses.hlsl` | 补 `LODCrossFade.hlsl` 条件包含，修复 gles3 DepthNormals 变体 `LODFadeCrossFade` 未声明编译错误 |
+| 仓库忽略 | `.gitignore`、`ignore.conf` | 忽略 `/BuildTools/`、`/web/assets/`（WebGL 构建与部署产物不入库） |
+
+### 6.2 验证记录
+
+- EditMode：`PhaseABBehaviorTests`（含新增 `P01_StateSnapshot_CarriesContractTcpBridgeAndRealState`、`P01_TelemetryExport_EmitsDecodableCsvChunks`、`P01_PausedClock_StillExecutesQueuedCommands`）与 `RobotModelLoaderTests` 共 20 项全部通过。
+- Web：`npm run typecheck` 0 错误；`npm test` 13 文件 209 项全部通过（含新增 `pageHost.test.ts`）。
+- WebGL 构建：`BuildTools/WebGL` 构建成功（86.59 MB），部署到 `web/assets/WebGL`（`Build.*`）与 `web/dist/assets/WebGL`。
+- Playwright 主路径 `web/tests/webgl-main-path.cjs`：7/7 通过（页面加载 → `boot.ready` 就绪 → 进入仿真 → `state.snapshot` 渲染 → `sim.step` 回执 ok → `telemetry.export` 触发 CSV 下载 → 无页面运行时错误）。
+- Play Mode（编辑器 SampleScene）：`RobotView` 已挂载；J1 点动到 2.503 rad 时 J1 Transform 同步为 143.41°；控制台无 `ERR-M1-*` / `ERR-M5-001` / 着色器错误（仅 `ERR-M9-003` 性能告警）。
+
+### 6.3 已知残留（已转 issue，后续调整）
+
+- 可视机器人在 WebGL 构建中不可见：`IRB1200.prefab` 的 `MeshFilter.sharedMesh` 在编辑器加载即为空，且 FBX meta 的 GUID 表示与 Prefab 引用不一致；需要做 Addressables/AssetBundle 或修复网格引用链后再验证（不在本轮继续展开）。
+- WebGL 下 `scenario.load` 仍走同步 `File`（`ScenarioConfigLoader.Load` / `ProgramSerializer.Load`），`scenario.json` 与 `Programs/*.roboprogram` 尚未镜像 `StreamingAssets` 异步加载，本轮 Playwright 主路径未包含场景载入。

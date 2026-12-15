@@ -93,6 +93,12 @@ namespace RoboSim.App.Bootstrap
         {
             long startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
             Clock.Tick(realDeltaTime);
+            // Paused/Stopped frames produce no step, so the step-boundary hook would never drain
+            // the command queue; drain it here so sim.resume / sim.step / telemetry.export work.
+            if (Clock.State != SimulationState.Running)
+            {
+                Scheduler.ProcessPendingCommands();
+            }
             Profiler.RecordFrame(
                 (System.Diagnostics.Stopwatch.GetTimestamp() - startTimestamp)
                 * 1000d / System.Diagnostics.Stopwatch.Frequency);

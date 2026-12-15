@@ -15,6 +15,7 @@ import type { WaypointItemLike } from '../ui/types';
 import { createSessionStore } from '../stores/state';
 import type { SessionState } from '../stores/state';
 import { createUnitySession } from '../unity/session';
+import { installBridgeHost } from '../unity/pageHost';
 import { createUnityLoader } from '../unity/loader';
 import { TELEMETRY_EXPORT_COLUMNS, TELEMETRY_EXPORT_FORMAT, COMMAND_TIMEOUT_MS } from '../config/app';
 import { createTelemetryExporter } from './telemetryExport';
@@ -121,11 +122,17 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   const cleanups: (() => void)[] = [];
   const store = createSessionStore();
   const session = createUnitySession({ store });
+  // M11 §1/§5：页面宿主必须在引擎场景 Start 之前存在（WebGL 侧 BridgeBehaviour 会自检
+  // RoboBridgeHasHost），故在 loader.load() 前安装并绑定 receive；实例由 attachInstance 回传。
+  installBridgeHost();
+  void session.start();
 
   /* ---------- 2.1 舞台与浮层根 ---------- */
   const canvas = h('canvas', {
     class: 'stage__canvas',
-    attrs: { 'aria-label': '三维仿真画布（引擎渲染）' },
+    // Unity WebGL loader requires the canvas to carry a CSS id ("Module[\"canvas\"] must
+    // have a CSS ID associated with it!"); without it the runtime never reaches boot.ready.
+    attrs: { id: 'unity-canvas', 'aria-label': '三维仿真画布（引擎渲染）' },
   });
   const hudTime = h('span', { text: 't = 0.000 s' });
   const hudFrame = h('span', { text: 'frame 0' });
@@ -401,8 +408,7 @@ export function bootstrapApp(root: HTMLElement): AppHandle {
   // M10 §10：进入加载态（idle → loading → ready）；ready 只认 boot.ready。
   store.set({ status: 'loading', progress: 0, loadingTimedOut: false });
 
-  // 桥宿主要等引擎实例创建后才存在，故绑定发生在 onReady → session.attachInstance；
-  // 加载前不调 session.start()，避免误报「页面宿主缺失」（M11 §5）。
+  // 宿主已在加载前安装并绑定（见上），引擎实例创建后仅回传 SendMessage 目标并握手。
   void loader.load();
 
   paint(store.get());

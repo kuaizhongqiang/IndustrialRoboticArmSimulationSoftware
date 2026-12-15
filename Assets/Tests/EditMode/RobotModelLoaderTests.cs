@@ -125,6 +125,28 @@ namespace RoboSim.Tests.EditMode
         }
 
         [Test]
+        public void LoadFromJson_RealConfigDirectoryMeshRoot_Succeeds()
+        {
+            string path = RealConfig("IRB1200", "irb1200_5_90.json");
+            if (path == null) Assert.Ignore("Real model config not available from test working directory.");
+
+            string json = File.ReadAllText(path);
+            string root = Path.GetDirectoryName(path);
+            Result<IRobotModel> r = new RobotModelLoader(new NullLog()).LoadFromJson(json, root);
+            Assert.That(r.IsSuccess, Is.True, r.Message);
+            Assert.That(r.Value.ModelId, Is.EqualTo("ABB_IRB1200_5_09"));
+        }
+
+        [Test]
+        public void LoadFromJson_MissingMeshRoot_ReturnsM1MeshMissing()
+        {
+            string missingRoot = Path.Combine(Path.GetTempPath(), "robosim-no-such-model-root");
+            Result<IRobotModel> r = Loader().LoadFromJson(ValidJson(), missingRoot);
+            Assert.That(r.IsSuccess, Is.False);
+            Assert.That(r.ErrorCode, Is.EqualTo(ErrorCodes.M1MeshMissing));
+        }
+
+        [Test]
         public void Load_RealIrb1200_LoadsWithEstimatedAcceleration()
         {
             string path = RealConfig("IRB1200", "irb1200_5_90.json");

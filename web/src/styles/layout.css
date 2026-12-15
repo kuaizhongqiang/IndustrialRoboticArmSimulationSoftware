@@ -91,9 +91,12 @@ body {
   background: var(--stage-bg);
 }
 
-/* WebGL 画布宿主：引擎只渲染三维画面，Web 不得覆盖业务内容 */
+/* WebGL 画布宿主：引擎只渲染三维画面，Web 不得覆盖业务内容；
+   backdrop 是 z-index:1 的定位层，canvas 必须同为定位层且叠在其上，否则三维画面被静态底盖住。 */
 .stage__canvas {
   display: block;
+  position: relative;
+  z-index: var(--z-grid);
   width: 100%;
   height: 100%;
   outline: none;
