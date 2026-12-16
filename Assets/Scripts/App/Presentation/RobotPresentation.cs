@@ -65,6 +65,13 @@ namespace RoboSim.App.Presentation
             }
 
             RobotSpawn value = spawn.Value;
+            // Startup runs while 0_Setup is still the active scene; the boot scene is unloaded
+            // after 1_MainContent activates, so the runtime robot root must persist across it
+            // (issue #141 / #165).
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.DontDestroyOnLoad(value.Root);
+            }
             _root = value.Root;
             _robotId = robot.RobotId;
 

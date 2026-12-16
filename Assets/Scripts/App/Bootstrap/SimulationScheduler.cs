@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using RoboSim.App.Scenarios.Abstractions;
+using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
 using RoboSim.Robot.Instance.Abstractions;
 using RoboSim.World.Simulation.Abstractions;
@@ -23,19 +24,43 @@ namespace RoboSim.App.Bootstrap
         private ISimulationCommandQueue _commandQueue;
         private System.Func<SimulationCommand, bool> _commandExecutor;
         private readonly ISimulationClock _clock;
+        private readonly ILogSink _log;
+        // Phase tracking uses enum + id (no string allocation on the step hot path); the text
+        // form is built only when a fault is reported or CurrentPhase is read.
+        private StepPhase _phase = StepPhase.Idle;
+        private int _phaseRobotId = -1;
+
+        private enum StepPhase
+        {
+            Idle,
+            Commands,
+            Snapshot,
+            Scenario,
+            Motion,
+            Collision,
+            Dynamics,
+            Profiler,
+        }
 
         /// <summary>Creates a scheduler over the shared instance registry.</summary>
         /// <param name="registry">Instance registry ordered by ascending robot id (AR-09).</param>
         /// <param name="profiler">Optional timing monitor; when supplied, each step is measured.</param>
+        /// <param name="clock">Authoritative clock used to resolve due commands.</param>
+        /// <param name="log">Optional log sink; receives phase context when a step phase throws.</param>
         public SimulationScheduler(
             IRobotInstanceRegistry registry,
             FrameProfiler profiler = null,
-            ISimulationClock clock = null)
+            ISimulationClock clock = null,
+            ILogSink log = null)
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _profiler = profiler;
             _clock = clock;
+            _log = log;
         }
+
+        /// <summary>Name of the phase currently executing inside <see cref="OnStep"/>.</summary>
+        public string CurrentPhase => FormatPhase();
 
         /// <summary>Scenario advanced in the motion phase; null when only the raw clock runs.</summary>
         public IScenario Scenario => _scenario;
@@ -70,11 +95,34 @@ namespace RoboSim.App.Bootstrap
         /// <param name="fixedDeltaTime">Fixed step duration in seconds.</param>
         public void OnStep(double fixedDeltaTime)
         {
+            try
+            {
+                StepCore(fixedDeltaTime);
+            }
+            catch (Exception exception)
+            {
+                // Issue #165: carry the failing phase and the full exception so a runtime fault
+                // names its origin (the clock listener wrapper only knows that a listener threw).
+                _log?.Log(LogSeverity.Error, ErrorCodes.M9Performance,
+                    "Scheduler step failed in phase '" + FormatPhase() + "': " + exception);
+                throw;
+            }
+            finally
+            {
+                _phase = StepPhase.Idle;
+                _phaseRobotId = -1;
+            }
+        }
+
+        private void StepCore(double fixedDeltaTime)
+        {
             long startTimestamp = _profiler != null ? Stopwatch.GetTimestamp() : 0L;
 
             // P-01: execute due commands at the step boundary, before motion, in FIFO order.
+            _phase = StepPhase.Commands;
             ProcessPendingCommands();
 
+            _phase = StepPhase.Snapshot;
             IReadOnlyList<IRobotInstance> instances = _registry.SnapshotOrdered();
 
             // P-06: every registered instance advances motion every step, regardless of the
@@ -82,25 +130,49 @@ namespace RoboSim.App.Bootstrap
             // while Running, and ScenarioBase.Advance must no longer own robot motion.
             if (_scenario != null && _scenario.Status == ScenarioStatus.Running)
             {
+                _phase = StepPhase.Scenario;
                 _scenario.Advance(fixedDeltaTime);
             }
 
             for (int index = 0; index < instances.Count; index++)
             {
+                _phase = StepPhase.Motion;
+                _phaseRobotId = instances[index].RobotId;
                 instances[index].AdvanceMotion(fixedDeltaTime);
             }
 
             for (int index = 0; index < instances.Count; index++)
             {
+                _phase = StepPhase.Collision;
+                _phaseRobotId = instances[index].RobotId;
                 instances[index].DetectCollision();
+                _phase = StepPhase.Dynamics;
                 instances[index].ComputeDynamics();
             }
 
             if (_profiler != null)
             {
+                _phase = StepPhase.Profiler;
+                _phaseRobotId = -1;
                 double milliseconds =
                     (Stopwatch.GetTimestamp() - startTimestamp) * 1000d / Stopwatch.Frequency;
                 _profiler.RecordStep(milliseconds);
+            }
+        }
+
+        private string FormatPhase()
+        {
+            switch (_phase)
+            {
+                case StepPhase.Idle: return "idle";
+                case StepPhase.Commands: return "commands";
+                case StepPhase.Snapshot: return "snapshot";
+                case StepPhase.Scenario: return "scenario";
+                case StepPhase.Motion: return "motion#" + _phaseRobotId;
+                case StepPhase.Collision: return "collision#" + _phaseRobotId;
+                case StepPhase.Dynamics: return "dynamics#" + _phaseRobotId;
+                case StepPhase.Profiler: return "profiler";
+                default: return "unknown";
             }
         }
 

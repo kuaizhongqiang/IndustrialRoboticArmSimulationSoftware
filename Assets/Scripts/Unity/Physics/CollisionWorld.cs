@@ -222,6 +222,12 @@ namespace RoboSim.World.Collision
             };
             proxy.Root = new GameObject("CollisionProxy_" + robotId);
             proxy.Root.hideFlags = HideFlags.HideAndDontSave;
+            // Proxies are registered during startup while 0_Setup is active; unload of the boot
+            // scene must not destroy them (issue #165).
+            if (Application.isPlaying)
+            {
+                Object.DontDestroyOnLoad(proxy.Root);
+            }
 
             try
             {

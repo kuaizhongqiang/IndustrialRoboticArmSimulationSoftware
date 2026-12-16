@@ -184,10 +184,12 @@ namespace RoboSim.World.Simulation
             }
             catch (System.Exception exception)
             {
+                // Issue #165: keep the full exception (type + stack) so a failing listener can be
+                // identified in the WebGL player, where the console only shows the log text.
                 _log.Log(
                     LogSeverity.Error,
                     ErrorCodes.M9Performance,
-                    "Step listener threw; step state preserved: " + exception.Message);
+                    "Step listener threw; step state preserved: " + exception);
             }
         }
     }

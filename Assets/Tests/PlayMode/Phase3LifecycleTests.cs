@@ -184,6 +184,65 @@ namespace RoboSim.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Boot_ActiveSetupScene_PresentationAndCollisionProxiesSurviveUnload()
+        {
+            // Built players start with 0_Setup as the active scene while managers initialize;
+            // runtime objects created then must survive the boot-scene unload (issue #165).
+            Scene originalActive = SceneManager.GetActiveScene();
+            AsyncOperation load = SceneManager.LoadSceneAsync("0_Setup", LoadSceneMode.Additive);
+            Assert.IsNotNull(load);
+            yield return load;
+            Assert.IsTrue(SceneManager.SetActiveScene(SceneManager.GetSceneByName("0_Setup")));
+
+            ManagerRoot manager = null;
+            float deadline = Time.realtimeSinceStartup + TimeoutSeconds;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                if (manager == null)
+                {
+                    manager = UnityEngine.Object.FindObjectOfType<ManagerRoot>();
+                }
+
+                if (manager != null && manager.State != null && manager.State.IsReady &&
+                    !SceneManager.GetSceneByName("0_Setup").isLoaded)
+                {
+                    break;
+                }
+
+                yield return null;
+            }
+
+            Assert.IsNotNull(manager);
+            Assert.AreEqual(AppPhase.Ready, manager.State.Phase,
+                manager.State.FailureCode + ": " + manager.State.FailureMessage);
+            GlobalSimulationMgr sim = manager.GetComponent<GlobalSimulationMgr>();
+            Assert.IsNotNull(sim);
+            Assert.IsTrue(sim.IsPresentationReady, "Presentation must be ready after boot.");
+            Assert.IsNotNull(UnityEngine.Object.FindObjectOfType<RoboSim.App.Presentation.RobotView>(),
+                "RobotView created during boot must survive the 0_Setup unload.");
+            Assert.IsNotNull(GameObject.Find("CollisionProxy_1"),
+                "Collision proxy created during boot must survive the 0_Setup unload.");
+
+            yield return WaitUntil(() => sim.Host.Clock.State == SimulationState.Running,
+                TimeoutSeconds, "clock running with setup unloaded");
+            for (int frame = 0; frame < 30; frame++)
+            {
+                yield return null;
+            }
+
+            Assert.IsNotNull(UnityEngine.Object.FindObjectOfType<RoboSim.App.Presentation.RobotView>(),
+                "RobotView must remain alive after fixed steps run.");
+            Assert.IsNotNull(GameObject.Find("CollisionProxy_1"),
+                "Collision proxy must remain alive after fixed steps run.");
+            Assert.Greater(sim.Host.Clock.FrameIndex, 0);
+
+            if (originalActive.IsValid() && originalActive.isLoaded)
+            {
+                SceneManager.SetActiveScene(originalActive);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator GlobalSceneMgr_InvalidRequests_ReturnStableCodesAndLeaveStateUntouched()
         {
             var managerObject = new GameObject("SceneMgr_InvalidRequests_Test");
