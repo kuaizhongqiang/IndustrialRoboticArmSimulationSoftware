@@ -1,5 +1,6 @@
 using System;
 using RoboSim.Core;
+using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
 using RoboSim.Core.Numerics;
 using RoboSim.Robot.Kinematics.Abstractions;
@@ -23,6 +24,7 @@ namespace RoboSim.Robot.Teaching
         private readonly ICollisionQuery _collisionWorld;
         private readonly IRobotModel _model;
         private readonly int _robotId;
+        private readonly ILogSink _log;
         private readonly CorePose[] _poseBuffer = new CorePose[6];
         private JointVector _previousVelocity;
         private bool _hasPreviousVelocity;
@@ -39,6 +41,7 @@ namespace RoboSim.Robot.Teaching
             _collisionWorld = collisionWorld;
             _model = model ?? throw new ArgumentNullException(nameof(model));
             _robotId = robotId;
+            _log = log;
         }
 
         /// <inheritdoc/>
@@ -114,6 +117,8 @@ namespace RoboSim.Robot.Teaching
                 SingularityReport singularity = _kinematics.EvaluateSingularity(target);
                 if (singularity.IsSingular)
                 {
+                    _log?.Log(LogSeverity.Warning, ErrorCodes.M6Overspeed,
+                        "Cartesian motion blocked at " + singularity.Kind + " singularity.");
                     return SafetyCheckResult.Fail(
                         SafetyViolation.Singularity,
                         $"Cartesian motion blocked at {singularity.Kind} singularity.");

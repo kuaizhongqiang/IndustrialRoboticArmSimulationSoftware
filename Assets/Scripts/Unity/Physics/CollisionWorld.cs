@@ -130,6 +130,7 @@ namespace RoboSim.World.Collision
         private readonly Dictionary<string, int> _sceneIndexById = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<Collider, string> _sceneColliders = new Dictionary<Collider, string>();
         private readonly Dictionary<int, HashSet<string>> _ignoredPairs = new Dictionary<int, HashSet<string>>();
+        private readonly HashSet<int> _unregisteredWarned = new HashSet<int>();
 
         /// <summary>Constructs a collision world. <paramref name="layerMatrix"/> defaults to the M05 table.</summary>
         public CollisionWorld(
@@ -264,8 +265,7 @@ namespace RoboSim.World.Collision
         {
             if (!_robots.TryGetValue(robotId, out RobotProxy proxy))
             {
-                _log?.Log(LogSeverity.Warning, ErrorCodes.M5NotInitialized,
-                    $"Robot {robotId} is not registered in the collision world.");
+                WarnUnregisteredOnce(robotId);
                 return CollisionQueryResult.Empty;
             }
             if (linkPoses == null || linkPoses.Count < 6)
@@ -370,8 +370,7 @@ namespace RoboSim.World.Collision
             }
             if (!_robots.TryGetValue(robotId, out RobotProxy proxy))
             {
-                _log?.Log(LogSeverity.Warning, ErrorCodes.M5NotInitialized,
-                    $"Robot {robotId} is not registered in the collision world.");
+                WarnUnregisteredOnce(robotId);
                 return CollisionQueryResult.Empty;
             }
             if (linkPoses == null || linkPoses.Count < 6)
@@ -717,6 +716,19 @@ namespace RoboSim.World.Collision
 
         private bool IsPairIgnored(int robotId, string objectId) =>
             _ignoredPairs.TryGetValue(robotId, out HashSet<string> pairs) && pairs.Contains(objectId);
+
+        private void WarnUnregisteredOnce(int robotId)
+        {
+            if (_log == null)
+            {
+                return;
+            }
+            if (_unregisteredWarned.Add(robotId))
+            {
+                _log.Log(LogSeverity.Warning, ErrorCodes.M5NotInitialized,
+                    "Robot " + robotId + " is not registered in the collision world.");
+            }
+        }
 
         private static void ApplyPoses(RobotProxy proxy, IReadOnlyList<CorePose> linkPoses)
         {

@@ -1,5 +1,7 @@
+using System;
 using NUnit.Framework;
 using RoboSim.App.Bootstrap;
+using RoboSim.Core;
 using RoboSim.Core.Events;
 using RoboSim.Tests.EditMode.Integration.Support;
 
@@ -59,6 +61,62 @@ namespace RoboSim.Tests.EditMode.Integration
 
             Assert.That(sink.Count, Is.EqualTo(1), "warnings inside the cooldown window are suppressed");
             Assert.That(sink.LastCode, Is.EqualTo(RoboSim.Core.Diagnostics.ErrorCodes.M9Performance));
+        }
+
+        [Test]
+        public void RecordStep_ExposesP99AndMax()
+        {
+            var profiler = new FrameProfiler();
+            for (int value = 1; value <= 100; value++)
+            {
+                profiler.RecordStep(value);
+            }
+
+            Assert.That(profiler.StepMaxMs, Is.EqualTo(100d));
+            Assert.That(profiler.StepP95Ms, Is.EqualTo(95d));
+            Assert.That(profiler.StepP99Ms, Is.EqualTo(99d));
+        }
+
+        [Test]
+        public void RecordFrame_ExposesP99AndMax()
+        {
+            var profiler = new FrameProfiler();
+            for (int value = 1; value <= 100; value++)
+            {
+                profiler.RecordFrame(value);
+            }
+
+            Assert.That(profiler.FrameMaxMs, Is.EqualTo(100d));
+            Assert.That(profiler.FrameP95Ms, Is.EqualTo(95d));
+            Assert.That(profiler.FrameP99Ms, Is.EqualTo(99d));
+        }
+
+        [Test]
+        public void OverloadWarning_InsideCooldown_DoesNotAllocateMessages()
+        {
+            var sink = new CountingLogSink();
+            var profiler = new FrameProfiler(sink);
+            profiler.RecordStep(FrameProfiler.StepWarnMs + 1d); // first warning allocates once
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int index = 0; index < 100; index++)
+            {
+                profiler.RecordStep(FrameProfiler.StepWarnMs + 1d);
+                profiler.RecordFrame(FrameProfiler.FrameWarnMs + 1d);
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.That(sink.Count, Is.EqualTo(1));
+            Assert.That(allocated, Is.Zero, "cooldown path must not format warning strings.");
+        }
+
+        [Test]
+        public void BudgetConstants_SingleSourceMatchesSimConstants()
+        {
+            Assert.That(FrameProfiler.StepBudgetMs, Is.EqualTo(SimConstants.StepBudgetMs));
+            Assert.That(FrameProfiler.FrameBudgetMs, Is.EqualTo(SimConstants.FrameBudgetMs));
+            Assert.That(FrameProfiler.StepWarnMs, Is.EqualTo(SimConstants.StepWarningMs));
+            Assert.That(FrameProfiler.FrameWarnMs, Is.EqualTo(SimConstants.FrameWarningMs));
         }
 
         [Test]

@@ -41,6 +41,7 @@ namespace RoboSim.Robot.Instance
         private bool _isSelfColliding;
         private bool _isNearSingularity;
         private bool _isOverloaded;
+        private bool _dynamicsFailureLogged;
         private string _lastCollisionObjectId = string.Empty;
 
         /// <summary>Constructs a robot instance and its teaching controllers.</summary>
@@ -198,9 +199,12 @@ namespace RoboSim.Robot.Instance
             if (torque.IsSuccess)
             {
                 _torques = torque.Value;
+                _dynamicsFailureLogged = false;
             }
-            else
+            else if (!_dynamicsFailureLogged)
             {
+                // Rate-limit a sustained failure to one warning until dynamics succeeds again (P-18).
+                _dynamicsFailureLogged = true;
                 _log?.Log(LogSeverity.Warning, torque.ErrorCode, torque.Message);
             }
         }
