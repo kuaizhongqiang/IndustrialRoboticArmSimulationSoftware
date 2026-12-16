@@ -29,6 +29,7 @@ namespace RoboSim.App.Bootstrap
         // form is built only when a fault is reported or CurrentPhase is read.
         private StepPhase _phase = StepPhase.Idle;
         private int _phaseRobotId = -1;
+        private SimulationCommand[] _dueBuffer = new SimulationCommand[64];
 
         private enum StepPhase
         {
@@ -190,10 +191,22 @@ namespace RoboSim.App.Bootstrap
             }
 
             long frame = _clock != null ? _clock.FrameIndex : long.MaxValue;
-            SimulationCommand[] due = _commandQueue.DequeueDue(frame);
-            for (int i = 0; i < due.Length; i++)
+            // Size the buffer to cover every currently queued command exactly like the old
+            // drain-then-execute semantics, without allocating in the steady state.
+            int pending = _commandQueue.Count;
+            if (pending > _dueBuffer.Length)
             {
-                _commandExecutor(due[i]);
+                int capacity = _dueBuffer.Length;
+                while (capacity < pending)
+                {
+                    capacity *= 2;
+                }
+                _dueBuffer = new SimulationCommand[capacity];
+            }
+            int dueCount = _commandQueue.DequeueDue(frame, _dueBuffer);
+            for (int i = 0; i < dueCount; i++)
+            {
+                _commandExecutor(_dueBuffer[i]);
             }
         }
     }
