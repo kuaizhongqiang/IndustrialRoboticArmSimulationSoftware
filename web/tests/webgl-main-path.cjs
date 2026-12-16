@@ -44,6 +44,16 @@ const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/A
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  // Unity WebGL writes Debug.LogError to the browser console, not to pageerror; capture it so
+  // runtime faults such as ERR-M9-003 cannot pass as a false green (issue #165).
+  const unityErrors = [];
+  page.on('console', msg => {
+    if (msg.type() !== 'error') return;
+    const text = msg.text() || '';
+    if (/\[ERR-[A-Za-z0-9-]+\]|Exception/.test(text)) {
+      unityErrors.push(text);
+    }
+  });
 
   const results = [];
   const check = (ok, name, detail) => {
@@ -224,6 +234,7 @@ const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/A
   }
 
   check(errors.length === 0, '无页面运行时错误', errors.slice(0, 3).join(' | '));
+  check(unityErrors.length === 0, '无 Unity 运行时 console.error', unityErrors.slice(0, 3).join(' | '));
 
   await browser.close();
   const failed = results.filter(r => !r.ok).length;

@@ -68,7 +68,7 @@ namespace RoboSim.App.Bootstrap
             CommandQueue = commandQueue ?? throw new ArgumentNullException(nameof(commandQueue));
 
             Profiler = new FrameProfiler(log);
-            Scheduler = new SimulationScheduler(Registry, Profiler, clock);
+            Scheduler = new SimulationScheduler(Registry, Profiler, clock, log);
             _stepSink = new TelemetryStepSink(
                 clock, registry, recorder, liveTelemetry, log, null, cycleTimingProvider);
 
