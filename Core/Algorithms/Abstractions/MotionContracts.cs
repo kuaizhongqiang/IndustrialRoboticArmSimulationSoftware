@@ -96,6 +96,20 @@ namespace RoboSim.Robot.Motion.Abstractions
         /// are clamped; no exception is thrown and no heap allocation is performed.
         /// </summary>
         MotionSample Evaluate(double time);
+
+        /// <summary>
+        /// Evaluates only joint-space state at <paramref name="time"/> (s) without computing the
+        /// TCP pose (P-15 / #110): the caller owns a single per-step FK. No heap allocation.
+        /// </summary>
+        /// <param name="time">Trajectory time (s); clamped to [0, Duration].</param>
+        /// <param name="joints">Joint angles (rad).</param>
+        /// <param name="velocities">Joint velocities (rad/s).</param>
+        /// <param name="accelerations">Joint accelerations (rad/s^2).</param>
+        void EvaluateJoints(
+            double time,
+            out JointVector joints,
+            out JointVector velocities,
+            out JointVector accelerations);
     }
 
     /// <summary>Plans joint-space and Cartesian trajectories.</summary>

@@ -25,6 +25,7 @@ namespace RoboSim.Robot.Instance
         private readonly IKinematicsSolver _kinematics;
         private readonly IInverseDynamics _dynamics;
         private readonly Teaching.ProgramPlayer _programPlayer;
+        private readonly SafetyGuard _guard;
         private readonly ICollisionQuery _collisionWorld;
         private readonly ILogSink _log;
         private readonly CorePose[] _linkPoses = new CorePose[6];
@@ -37,12 +38,27 @@ namespace RoboSim.Robot.Instance
         private JointVector _accelerations;
         private JointVector _torques;
         private PayloadState _payload;
+        private CorePose _tcpPose;
+        private bool _poseCacheValid;
+        private bool _singularityCacheValid;
         private bool _isColliding;
         private bool _isSelfColliding;
         private bool _isNearSingularity;
         private bool _isOverloaded;
         private bool _dynamicsFailureLogged;
         private string _lastCollisionObjectId = string.Empty;
+
+        private bool _hasCollisionSnapshot;
+        private JointVector _collisionSnapshotJoints;
+        private long _collisionSnapshotRevision;
+        private CollisionQueryResult _collisionScene;
+        private CollisionQueryResult _collisionSelf;
+
+        private bool _hasDynamicsSnapshot;
+        private JointVector _dynamicsJoints;
+        private JointVector _dynamicsVelocities;
+        private JointVector _dynamicsAccelerations;
+        private PayloadState _dynamicsPayload;
 
         /// <summary>Constructs a robot instance and its teaching controllers.</summary>
         public RobotInstance(
@@ -77,14 +93,17 @@ namespace RoboSim.Robot.Instance
                 : PayloadState.None;
             _payload = _defaultPayload;
 
-            var guard = new SafetyGuard(kinematics, collisionWorld, model, robotId, log);
+            TeachingOptions effectiveOptions = options ?? new TeachingOptions();
+            _guard = new SafetyGuard(kinematics, collisionWorld, model, robotId, log, effectiveOptions);
             _programPlayer = new Teaching.ProgramPlayer(
                 robotId, model, kinematics, planner ?? throw new ArgumentNullException(nameof(planner)),
-                guard, this, events, log, options);
+                _guard, this, events, log, effectiveOptions);
             ProgramPlayer = _programPlayer;
-            Jog = new JogController(robotId, model, kinematics, collisionWorld, this, options, log);
+            Jog = new JogController(robotId, model, kinematics, collisionWorld, this, effectiveOptions, log);
 
-            _kinematics.Forward(_joints, _linkPoses);
+            CorePose flange = _kinematics.Forward(_joints, _linkPoses);
+            _tcpPose = flange.Multiply(Model.Tool.FlangeToTcp);
+            _poseCacheValid = true;
         }
 
         /// <inheritdoc/>
@@ -100,7 +119,14 @@ namespace RoboSim.Robot.Instance
         public JointVector PreviousJoints => _previousJoints;
 
         /// <inheritdoc/>
-        public IReadOnlyList<CorePose> LinkPoses => _linkPoses;
+        public IReadOnlyList<CorePose> LinkPoses
+        {
+            get
+            {
+                EnsurePoseCache();
+                return _linkPoses;
+            }
+        }
 
         /// <inheritdoc/>
         public IProgramPlayer ProgramPlayer { get; }
@@ -118,7 +144,14 @@ namespace RoboSim.Robot.Instance
         public JointVector JointTorques => _torques;
 
         /// <inheritdoc/>
-        public CorePose TcpPose => _kinematics.ForwardTcp(_joints);
+        public CorePose TcpPose
+        {
+            get
+            {
+                EnsurePoseCache();
+                return _tcpPose;
+            }
+        }
 
         /// <inheritdoc/>
         public PayloadState Payload => _payload;
@@ -155,9 +188,17 @@ namespace RoboSim.Robot.Instance
                 Jog.Update(fixedDeltaTime);
             }
 
-            _kinematics.Forward(_joints, _linkPoses);
-            // P-09: near-singular flag comes from the calibrated solver, never fabricated.
-            _isNearSingularity = _kinematics.EvaluateSingularity(_joints).IsNearSingular;
+            bool jointsChanged = !_joints.Equals(_previousJoints);
+            if (jointsChanged || !_poseCacheValid)
+            {
+                EnsurePoseCache();
+            }
+            if (jointsChanged || !_singularityCacheValid)
+            {
+                // P-09: near-singular flag comes from the calibrated solver, never fabricated.
+                _isNearSingularity = _kinematics.EvaluateSingularity(_joints).IsNearSingular;
+                _singularityCacheValid = true;
+            }
         }
 
         /// <inheritdoc/>
@@ -170,15 +211,43 @@ namespace RoboSim.Robot.Instance
                 return;
             }
 
-            CollisionQueryResult result = _collisionWorld.QueryRobot(RobotId, _linkPoses);
-            // P-11: self-collision has a real call site; it is OR-ed into the public collision
-            // state and flagged separately for telemetry (M5 requirement).
-            CollisionQueryResult self = _collisionWorld.QuerySelfCollision(RobotId, _linkPoses);
+            EnsurePoseCache();
+            long revision = _collisionWorld.Revision;
+            CollisionQueryResult result;
+            CollisionQueryResult self;
+            if (_guard.TryGetCachedCollision(_joints, revision, out result, out self))
+            {
+                SaveCollisionSnapshot(revision, result, self);
+            }
+            else if (_hasCollisionSnapshot &&
+                     _collisionSnapshotRevision == revision &&
+                     _collisionSnapshotJoints.Equals(_joints))
+            {
+                result = _collisionScene;
+                self = _collisionSelf;
+            }
+            else
+            {
+                // One combined query applies poses and syncs transforms once (P-15 / #110).
+                _collisionWorld.QueryRobotAndSelf(RobotId, _linkPoses, out result, out self);
+                SaveCollisionSnapshot(revision, result, self);
+            }
+
+            // P-11: self-collision is OR-ed into the public collision state and flagged separately.
             _isSelfColliding = self.HasCollision;
             _isColliding = result.HasCollision || self.HasCollision;
             _lastCollisionObjectId = result.HasCollision && result.Contacts.Count > 0
                 ? result.Contacts[0].OtherObjectId
                 : self.HasCollision ? "self" : string.Empty;
+        }
+
+        private void SaveCollisionSnapshot(long revision, CollisionQueryResult scene, CollisionQueryResult self)
+        {
+            _hasCollisionSnapshot = true;
+            _collisionSnapshotJoints = _joints;
+            _collisionSnapshotRevision = revision;
+            _collisionScene = scene;
+            _collisionSelf = self;
         }
 
         /// <inheritdoc/>
@@ -187,6 +256,15 @@ namespace RoboSim.Robot.Instance
             if (_dynamics == null)
             {
                 return;
+            }
+
+            if (_hasDynamicsSnapshot &&
+                _dynamicsJoints.Equals(_joints) &&
+                _dynamicsVelocities.Equals(_velocities) &&
+                _dynamicsAccelerations.Equals(_accelerations) &&
+                PayloadEquals(_dynamicsPayload, _payload))
+            {
+                return; // stationary robot: torque is unchanged (P-15 / #110)
             }
 
             // P-09: payload overload is evaluated from the real configured rating/tolerance.
@@ -200,6 +278,11 @@ namespace RoboSim.Robot.Instance
             {
                 _torques = torque.Value;
                 _dynamicsFailureLogged = false;
+                _hasDynamicsSnapshot = true;
+                _dynamicsJoints = _joints;
+                _dynamicsVelocities = _velocities;
+                _dynamicsAccelerations = _accelerations;
+                _dynamicsPayload = _payload;
             }
             else if (!_dynamicsFailureLogged)
             {
@@ -223,7 +306,11 @@ namespace RoboSim.Robot.Instance
             _isNearSingularity = false;
             _isOverloaded = false;
             _lastCollisionObjectId = string.Empty;
-            _kinematics.Forward(_joints, _linkPoses);
+            _poseCacheValid = false;
+            _singularityCacheValid = false;
+            _hasCollisionSnapshot = false;
+            _hasDynamicsSnapshot = false;
+            EnsurePoseCache();
             if (ProgramPlayer.State != PlaybackState.Idle)
             {
                 ProgramPlayer.Reset();
@@ -236,6 +323,8 @@ namespace RoboSim.Robot.Instance
             _joints = joints;
             _velocities = velocities;
             _accelerations = accelerations;
+            _poseCacheValid = false;
+            _singularityCacheValid = false;
         }
 
         /// <inheritdoc/>
@@ -245,7 +334,8 @@ namespace RoboSim.Robot.Instance
             _joints = joints;
             _velocities = JointVector.Zero;
             _accelerations = JointVector.Zero;
-            _kinematics.Forward(_joints, _linkPoses);
+            _poseCacheValid = false;
+            _singularityCacheValid = false;
         }
 
         /// <inheritdoc/>
@@ -253,5 +343,29 @@ namespace RoboSim.Robot.Instance
         {
             _payload = payload;
         }
+
+        private void EnsurePoseCache()
+        {
+            if (_poseCacheValid)
+            {
+                return;
+            }
+
+            if (_guard.TryCopyCachedPose(_joints, _linkPoses, out CorePose flange))
+            {
+                _tcpPose = flange.Multiply(Model.Tool.FlangeToTcp);
+            }
+            else
+            {
+                CorePose computed = _kinematics.Forward(_joints, _linkPoses);
+                _tcpPose = computed.Multiply(Model.Tool.FlangeToTcp);
+            }
+            _poseCacheValid = true;
+        }
+
+        private static bool PayloadEquals(PayloadState left, PayloadState right) =>
+            left.IsAttached == right.IsAttached &&
+            left.Mass.Equals(right.Mass) &&
+            left.CenterOfMass.Equals(right.CenterOfMass);
     }
 }

@@ -103,6 +103,8 @@ namespace RoboSim.World.Collision
             internal readonly ContactRecord[] SelfRecords;
             internal readonly ContactBuffer SelfContacts;
             internal readonly string[] SelfObjectIds = new string[7];
+            internal readonly CorePose[] AppliedLinkPoses = new CorePose[6];
+            internal bool HasAppliedLinkPoses;
 
             internal RobotProxy(int robotId, int capacity)
             {
@@ -131,6 +133,7 @@ namespace RoboSim.World.Collision
         private readonly Dictionary<Collider, string> _sceneColliders = new Dictionary<Collider, string>();
         private readonly Dictionary<int, HashSet<string>> _ignoredPairs = new Dictionary<int, HashSet<string>>();
         private readonly HashSet<int> _unregisteredWarned = new HashSet<int>();
+        private long _revision;
 
         /// <summary>Constructs a collision world. <paramref name="layerMatrix"/> defaults to the M05 table.</summary>
         public CollisionWorld(
@@ -146,6 +149,9 @@ namespace RoboSim.World.Collision
 
         /// <inheritdoc/>
         public IReadOnlyList<SceneObjectDescriptor> SceneObjects => _sceneView;
+
+        /// <inheritdoc/>
+        public long Revision => _revision;
 
         /// <inheritdoc/>
         public void RegisterSceneObject(SceneObjectDescriptor descriptor)
@@ -173,6 +179,7 @@ namespace RoboSim.World.Collision
             _sceneObjects.Add(descriptor);
             _sceneIndexById.Add(descriptor.ObjectId, _sceneObjects.Count - 1);
             _sceneColliders[descriptor.Collider] = descriptor.ObjectId;
+            _revision++;
         }
 
         /// <inheritdoc/>
@@ -187,6 +194,7 @@ namespace RoboSim.World.Collision
             _sceneColliders.Remove(descriptor.Collider);
             _sceneObjects.RemoveAt(index);
             RebuildSceneIndex();
+            _revision++;
         }
 
         /// <inheritdoc/>
@@ -243,6 +251,7 @@ namespace RoboSim.World.Collision
             }
 
             _robots.Add(robotId, proxy);
+            _revision++;
             return Result<bool>.Ok(true);
         }
 
@@ -258,6 +267,7 @@ namespace RoboSim.World.Collision
             DestroyObject(proxy.Root);
             _robots.Remove(robotId);
             _allocator.Release(robotId);
+            _revision++;
         }
 
         /// <inheritdoc/>
@@ -275,9 +285,47 @@ namespace RoboSim.World.Collision
                 return CollisionQueryResult.Empty;
             }
 
-            ApplyPoses(proxy, linkPoses);
-            Physics.SyncTransforms();
+            if (ApplyPoses(proxy, linkPoses))
+            {
+                Physics.SyncTransforms();
+            }
+            return QuerySceneCore(proxy);
+        }
 
+        /// <inheritdoc/>
+        public void QueryRobotAndSelf(
+            int robotId,
+            IReadOnlyList<CorePose> linkPoses,
+            out CollisionQueryResult scene,
+            out CollisionQueryResult self)
+        {
+            if (!_robots.TryGetValue(robotId, out RobotProxy proxy))
+            {
+                WarnUnregisteredOnce(robotId);
+                scene = CollisionQueryResult.Empty;
+                self = CollisionQueryResult.Empty;
+                return;
+            }
+            if (linkPoses == null || linkPoses.Count < 6)
+            {
+                _log?.Log(LogSeverity.Warning, ErrorCodes.M5NotInitialized,
+                    "QueryRobotAndSelf requires six link poses.");
+                scene = CollisionQueryResult.Empty;
+                self = CollisionQueryResult.Empty;
+                return;
+            }
+
+            // One pose application and one SyncTransforms per step (P-15 / #110).
+            if (ApplyPoses(proxy, linkPoses))
+            {
+                Physics.SyncTransforms();
+            }
+            scene = QuerySceneCore(proxy);
+            self = _options.EnableSelfCollision ? QuerySelfCore(proxy) : CollisionQueryResult.Empty;
+        }
+
+        private CollisionQueryResult QuerySceneCore(RobotProxy proxy)
+        {
             ContactBuffer buffer = proxy.Contacts;
             ContactRecord[] records = proxy.Records;
             int count = 0;
@@ -380,9 +428,16 @@ namespace RoboSim.World.Collision
                 return CollisionQueryResult.Empty;
             }
 
-            ApplyPoses(proxy, linkPoses);
-            Physics.SyncTransforms();
+            if (ApplyPoses(proxy, linkPoses))
+            {
+                Physics.SyncTransforms();
+            }
+            return QuerySelfCore(proxy);
+        }
 
+        private CollisionQueryResult QuerySelfCore(RobotProxy proxy)
+        {
+            int robotId = proxy.RobotId;
             ContactRecord[] records = proxy.SelfRecords;
             int count = 0;
             double maxPenetration = 0d;
@@ -458,6 +513,7 @@ namespace RoboSim.World.Collision
         public void SetLayerMatrix(CollisionLayerMatrix matrix)
         {
             _layerMatrix = matrix ?? throw new ArgumentNullException(nameof(matrix));
+            _revision++;
         }
 
         /// <inheritdoc/>
@@ -474,6 +530,7 @@ namespace RoboSim.World.Collision
             _sceneObjects[index] = new SceneObjectDescriptor(
                 descriptor.ObjectId, descriptor.DisplayName, descriptor.Category,
                 descriptor.Collider, descriptor.Layer, worldPose, descriptor.IsStatic, descriptor.Mass);
+            _revision++;
         }
 
         /// <inheritdoc/>
@@ -484,6 +541,7 @@ namespace RoboSim.World.Collision
                 return;
             }
             _sceneObjects[index].Collider.enabled = enabled;
+            _revision++;
         }
 
         /// <inheritdoc/>
@@ -508,6 +566,7 @@ namespace RoboSim.World.Collision
             {
                 pairs.Remove(objectId);
             }
+            _revision++;
         }
 
         private void BuildProxies(RobotProxy proxy, IReadOnlyList<Collider> sourceColliders)
@@ -730,14 +789,25 @@ namespace RoboSim.World.Collision
             }
         }
 
-        private static void ApplyPoses(RobotProxy proxy, IReadOnlyList<CorePose> linkPoses)
+        private static bool ApplyPoses(RobotProxy proxy, IReadOnlyList<CorePose> linkPoses)
         {
+            bool changed = !proxy.HasAppliedLinkPoses;
             for (int link = 1; link <= 6; link++)
             {
+                CorePose target = linkPoses[link - 1];
+                if (!changed && proxy.AppliedLinkPoses[link - 1].Equals(target))
+                {
+                    continue;
+                }
+
                 LinkProxy linkProxy = proxy.Links[link - 1];
-                UnityEngine.Pose pose = SimulationCoordinateMapper.ToUnityPose(linkPoses[link - 1]);
+                UnityEngine.Pose pose = SimulationCoordinateMapper.ToUnityPose(target);
                 linkProxy.Root.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                proxy.AppliedLinkPoses[link - 1] = target;
+                changed = true;
             }
+            proxy.HasAppliedLinkPoses = true;
+            return changed;
         }
 
         private void RemoveColliderMappings(RobotProxy proxy)
