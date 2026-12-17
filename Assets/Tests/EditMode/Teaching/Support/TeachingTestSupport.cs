@@ -64,6 +64,9 @@ namespace RoboSim.Tests.EditMode.Teaching.Support
             public IReadOnlyList<SceneObjectDescriptor> SceneObjects { get; } = Array.Empty<SceneObjectDescriptor>();
 
             /// <inheritdoc/>
+            public long Revision => 0L;
+
+            /// <inheritdoc/>
             public Result<bool> RegisterRobot(int robotId, IReadOnlyList<UnityEngine.Collider> linkColliders) =>
                 Result<bool>.Ok(true);
 
@@ -77,6 +80,17 @@ namespace RoboSim.Tests.EditMode.Teaching.Support
             /// <inheritdoc/>
             public CollisionQueryResult QuerySelfCollision(int robotId, IReadOnlyList<CorePose> linkPoses) =>
                 CollisionQueryResult.Empty;
+
+            /// <inheritdoc/>
+            public void QueryRobotAndSelf(
+                int robotId,
+                IReadOnlyList<CorePose> linkPoses,
+                out CollisionQueryResult scene,
+                out CollisionQueryResult self)
+            {
+                scene = QueryRobot(robotId, linkPoses);
+                self = CollisionQueryResult.Empty;
+            }
 
             /// <inheritdoc/>
             public void SetLayerMatrix(CollisionLayerMatrix matrix) { }

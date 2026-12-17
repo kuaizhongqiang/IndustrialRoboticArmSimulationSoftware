@@ -257,23 +257,57 @@ namespace RoboSim.Robot.Teaching
                 {
                     step = 0d;
                 }
-                _elapsed += step;
-                remaining -= step;
-
-                MotionSample sample = _trajectory.Evaluate(_elapsed);
                 bool cartesian = IsCartesian(_currentInstruction.Type);
-                SafetyCheckResult check = _guard.Check(sample.Joints, _sink.Joints, deltaTime, cartesian);
+                double proposedElapsed = _elapsed + step;
+
+                // P-20 / #115: evaluate joint state without a redundant FK and check analytic
+                // rates against the actual step duration.
+                _trajectory.EvaluateJoints(
+                    proposedElapsed, out JointVector joints, out JointVector velocities, out JointVector accelerations);
+                SafetyCheckResult check = _guard.Check(joints, velocities, accelerations, step, cartesian);
                 if (!check.IsSafe)
                 {
                     Fault(check.Violation, check.Message);
                     return;
                 }
 
-                _sink.ApplyJointState(sample.Joints, sample.JointVelocities, sample.JointAccelerations);
+                double advance = step;
+                if (check.SpeedScale < 1d && step > TimeEpsilon)
+                {
+                    // Singularity warning band: slow down proportionally while still validating the
+                    // scaled pose/rates; the nominal fixed-step time is consumed either way.
+                    advance = step * check.SpeedScale;
+                    if (advance <= TimeEpsilon)
+                    {
+                        Fault(SafetyViolation.Singularity,
+                            "Singularity slow-down left no progress in this fixed step.");
+                        return;
+                    }
+                    double scaledElapsed = _elapsed + advance;
+                    _trajectory.EvaluateJoints(
+                        scaledElapsed, out joints, out velocities, out accelerations);
+                    velocities = velocities.Scale(check.SpeedScale);
+                    accelerations = accelerations.Scale(check.SpeedScale * check.SpeedScale);
+                    SafetyCheckResult scaledCheck = _guard.Check(
+                        joints, velocities, accelerations, advance, cartesian);
+                    if (!scaledCheck.IsSafe)
+                    {
+                        Fault(scaledCheck.Violation, scaledCheck.Message);
+                        return;
+                    }
+                    _elapsed = scaledElapsed;
+                }
+                else
+                {
+                    _elapsed = proposedElapsed;
+                }
+                remaining -= step;
+
+                _sink.ApplyJointState(joints, velocities, accelerations);
 
                 if (_elapsed >= duration - TimeEpsilon)
                 {
-                    if (!VerifyEndpoint(sample.Joints))
+                    if (!VerifyEndpoint(joints))
                     {
                         return;
                     }

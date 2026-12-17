@@ -74,6 +74,10 @@ namespace RoboSim.Tests.EditMode.Integration
 
             dynamics.Fail = false;
             instance.ComputeDynamics(); // success resets the latch
+            // Change the state so the stationary-dynamics cache does not short-circuit the call.
+            instance.ApplyJointState(
+                TeachingTestSupport.Home.Add(new JointVector(0.01d, 0d, 0d, 0d, 0d, 0d)),
+                JointVector.Zero, JointVector.Zero);
             dynamics.Fail = true;
             instance.ComputeDynamics();
             Assert.That(log.Count, Is.EqualTo(2), "a new failure stretch logs again after recovery");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RoboSim.Core;
 using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
 using RoboSim.Robot.Instance.Abstractions;
@@ -24,9 +25,15 @@ namespace RoboSim.App.Bootstrap
         private readonly Func<int, (double cycleTime, int cycleId)> _cycleTimingProvider;
         private readonly int _sampleEveryNSteps;
 
+        // Bridge state.snapshot is published at 20 Hz; the live channel follows the same cadence
+        // instead of copying a sample every 1/240 s step (P-15 / #110). The first step always
+        // publishes so single-step/initial snapshots stay observable.
+        private const int LiveUpdateEveryNSteps = SimConstants.StepsPerSecond / 20;
+
         private long _stepCounter;
         private bool _wasRecording;
         private bool _initialized;
+        private bool _hasLiveSample;
 
         /// <summary>
         /// Constructs the sink. The clock callback is not installed until <see cref="Initialize"/> is called.
@@ -93,8 +100,9 @@ namespace RoboSim.App.Bootstrap
 
         /// <summary>
         /// Invoked once per fixed step by the clock. Iterates instances in ascending robotId order,
-        /// updates the live channel every step, and offers a sample to the recorder every N steps
-        /// while a session is active. The counter restarts whenever recording begins.
+        /// updates the live channel at the 20 Hz bridge cadence (plus the first step), and offers a
+        /// sample to the recorder every N steps while a session is active. The counter restarts
+        /// whenever recording begins.
         /// </summary>
         /// <param name="fixedDeltaTime">Fixed step duration supplied by the clock (unused; time comes from the clock).</param>
         private void OnStep(double fixedDeltaTime)
@@ -114,6 +122,11 @@ namespace RoboSim.App.Bootstrap
                 divisor = _sampleEveryNSteps;
             }
             bool sampleThisStep = recording && (++_stepCounter % divisor) == 0;
+            bool liveThisStep = !_hasLiveSample || (_clock.FrameIndex % LiveUpdateEveryNSteps) == 0;
+            if (!liveThisStep && !sampleThisStep)
+            {
+                return;
+            }
 
             IReadOnlyList<IRobotInstance> instances = _registry.SnapshotOrdered();
             for (int i = 0; i < instances.Count; i++)
@@ -121,11 +134,18 @@ namespace RoboSim.App.Bootstrap
                 IRobotInstance instance = instances[i];
                 int robotId = instance.RobotId;
                 TelemetrySample sample = Capture(instance, robotId);
-                _live.Update(robotId, in sample);
+                if (liveThisStep || sampleThisStep)
+                {
+                    _live.Update(robotId, in sample);
+                }
                 if (sampleThisStep)
                 {
                     _recorder.Record(in sample);
                 }
+            }
+            if (liveThisStep)
+            {
+                _hasLiveSample = true;
             }
         }
 

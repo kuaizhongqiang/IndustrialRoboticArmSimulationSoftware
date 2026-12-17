@@ -33,16 +33,29 @@ namespace RoboSim.Robot.Motion.Internal
         /// <inheritdoc/>
         public MotionSample Evaluate(double time)
         {
+            EvaluateJoints(time, out JointVector joints, out JointVector velocities, out JointVector accelerations);
+            return new MotionSample(joints, velocities, accelerations, _kinematics.ForwardTcp(joints));
+        }
+
+        /// <inheritdoc/>
+        public void EvaluateJoints(
+            double time,
+            out JointVector joints,
+            out JointVector velocities,
+            out JointVector accelerations)
+        {
             if (_profile == null)
             {
-                return new MotionSample(_from, JointVector.Zero, JointVector.Zero, _kinematics.ForwardTcp(_from));
+                joints = _from;
+                velocities = JointVector.Zero;
+                accelerations = JointVector.Zero;
+                return;
             }
 
             _profile.Evaluate(time, out double u, out double uVelocity, out double uAcceleration);
-            JointVector joints = _from.Add(_delta.Scale(u));
-            JointVector velocities = _delta.Scale(uVelocity);
-            JointVector accelerations = _delta.Scale(uAcceleration);
-            return new MotionSample(joints, velocities, accelerations, _kinematics.ForwardTcp(joints));
+            joints = _from.Add(_delta.Scale(u));
+            velocities = _delta.Scale(uVelocity);
+            accelerations = _delta.Scale(uAcceleration);
         }
     }
 
@@ -76,14 +89,23 @@ namespace RoboSim.Robot.Motion.Internal
         /// <inheritdoc/>
         public MotionSample Evaluate(double time)
         {
-            _profile.Evaluate(time, out double u, out double uVelocity, out double uAcceleration);
-            _path.Evaluate(u, out JointVector joints, out JointVector derivatives, out JointVector secondDerivatives);
-
-            JointVector velocities = derivatives.Scale(uVelocity);
-            JointVector accelerations = derivatives.Scale(uAcceleration)
-                .Add(secondDerivatives.Scale(uVelocity * uVelocity));
-
+            EvaluateJoints(time, out JointVector joints, out JointVector velocities, out JointVector accelerations);
             return new MotionSample(joints, velocities, accelerations, _kinematics.ForwardTcp(joints));
+        }
+
+        /// <inheritdoc/>
+        public void EvaluateJoints(
+            double time,
+            out JointVector joints,
+            out JointVector velocities,
+            out JointVector accelerations)
+        {
+            _profile.Evaluate(time, out double u, out double uVelocity, out double uAcceleration);
+            _path.Evaluate(u, out joints, out JointVector derivatives, out JointVector secondDerivatives);
+
+            velocities = derivatives.Scale(uVelocity);
+            accelerations = derivatives.Scale(uAcceleration)
+                .Add(secondDerivatives.Scale(uVelocity * uVelocity));
         }
     }
 }

@@ -24,6 +24,15 @@ namespace RoboSim.Robot.Teaching.Abstractions
         Tool = 1
     }
 
+    /// <summary>Handling policy when Cartesian motion approaches a kinematic singularity.</summary>
+    public enum SingularityMode
+    {
+        /// <summary>Abort playback immediately when the target is singular.</summary>
+        Fault = 0,
+        /// <summary>Slow down proportionally inside the warning band; only fault when no progress is possible.</summary>
+        SlowDown = 1
+    }
+
     /// <summary>Program playback state (M06 §4.6).</summary>
     public enum PlaybackState
     {
@@ -80,20 +89,27 @@ namespace RoboSim.Robot.Teaching.Abstractions
         public readonly SafetyViolation Violation;
         /// <summary>Developer-facing detail.</summary>
         public readonly string Message;
+        /// <summary>Recommended speed scale in (0, 1]; below 1 in a singularity warning band.</summary>
+        public readonly double SpeedScale;
 
-        private SafetyCheckResult(bool isSafe, SafetyViolation violation, string message)
+        private SafetyCheckResult(bool isSafe, SafetyViolation violation, string message, double speedScale)
         {
             IsSafe = isSafe;
             Violation = violation;
             Message = message ?? string.Empty;
+            SpeedScale = speedScale;
         }
 
-        /// <summary>Creates a safe result.</summary>
-        public static SafetyCheckResult Ok() => new SafetyCheckResult(true, SafetyViolation.None, string.Empty);
+        /// <summary>Creates a safe result at full speed.</summary>
+        public static SafetyCheckResult Ok() => Ok(1d);
+
+        /// <summary>Creates a safe result with a recommended speed scale in (0, 1].</summary>
+        public static SafetyCheckResult Ok(double speedScale) =>
+            new SafetyCheckResult(true, SafetyViolation.None, string.Empty, speedScale);
 
         /// <summary>Creates a failing result.</summary>
         public static SafetyCheckResult Fail(SafetyViolation violation, string message) =>
-            new SafetyCheckResult(false, violation, message);
+            new SafetyCheckResult(false, violation, message, 1d);
     }
 
     /// <summary>
@@ -140,6 +156,12 @@ namespace RoboSim.Robot.Teaching.Abstractions
 
         /// <summary>Upper bound on instructions consumed in one fixed step (protects against zero-length chain).</summary>
         public int MaxInstructionsPerStep { get; set; } = 64;
+
+        /// <summary>Singularity handling policy for Cartesian motion (P-20 / #115).</summary>
+        public SingularityMode SingularityMode { get; set; } = SingularityMode.SlowDown;
+
+        /// <summary>Lowest speed scale applied in the singularity slow-down band (positive).</summary>
+        public double SingularityMinimumSpeedScale { get; set; } = 0.05d;
 
         /// <summary>
         /// Jog watchdog lease in fixed steps (P-12). 240 steps = 1 s at 1/240 s. Safety policy
@@ -433,6 +455,22 @@ namespace RoboSim.Robot.Teaching.Abstractions
         /// <param name="deltaTime">Fixed step duration (s).</param>
         /// <param name="cartesianMotion">True when the motion is Cartesian (MoveL/MoveC/Cartesian jog).</param>
         SafetyCheckResult Check(JointVector target, JointVector current, double deltaTime, bool cartesianMotion);
+
+        /// <summary>
+        /// Analytic check using the trajectory's exact joint rates and the actual advance
+        /// duration of the step (P-20 / #115).
+        /// </summary>
+        /// <param name="target">Candidate joint angles (rad).</param>
+        /// <param name="velocity">Analytic joint velocities (rad/s).</param>
+        /// <param name="acceleration">Analytic joint accelerations (rad/s^2).</param>
+        /// <param name="actualStepTime">Actual time advanced in this fixed step (s).</param>
+        /// <param name="cartesianMotion">True when the motion is Cartesian (MoveL/MoveC).</param>
+        SafetyCheckResult Check(
+            JointVector target,
+            JointVector velocity,
+            JointVector acceleration,
+            double actualStepTime,
+            bool cartesianMotion);
 
         /// <summary>Clears the previous velocity used by the acceleration check.</summary>
         void ResetRates();
