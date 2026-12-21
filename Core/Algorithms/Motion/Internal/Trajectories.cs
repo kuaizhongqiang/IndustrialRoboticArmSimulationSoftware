@@ -86,6 +86,9 @@ namespace RoboSim.Robot.Motion.Internal
         /// <inheritdoc/>
         public bool IsFinished(double time) => time >= Duration;
 
+        internal void ReleaseWorkspace(System.Collections.Generic.Stack<JointPathWorkspace> pool) =>
+            _path.ReleaseWorkspace(pool);
+
         /// <inheritdoc/>
         public MotionSample Evaluate(double time)
         {

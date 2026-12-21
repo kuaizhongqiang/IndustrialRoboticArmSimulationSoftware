@@ -48,12 +48,20 @@ namespace RoboSim.Tests.EditMode.Integration
             Assert.That(instance.ProgramPlayer.Load(program).IsSuccess, Is.True);
             Assert.That(instance.ProgramPlayer.Play().IsSuccess, Is.True);
 
-            for (int step = 0; step < 10; step++)
+            // Sliced planning may spend several fixed steps in planning wait before motion starts.
+            kinematics.Reset();
+            for (int step = 0; step < 500; step++)
             {
                 instance.AdvanceMotion(SimConstants.DeltaTime);
                 instance.DetectCollision();
                 instance.ComputeDynamics();
+                if (kinematics.ForwardCalls > 0)
+                {
+                    break;
+                }
             }
+            Assert.That(instance.ProgramPlayer.State, Is.EqualTo(PlaybackState.Playing));
+            Assert.That(kinematics.ForwardCalls, Is.GreaterThan(0), "motion must have started");
 
             kinematics.Reset();
             collision.Reset();
@@ -72,6 +80,53 @@ namespace RoboSim.Tests.EditMode.Integration
                     "step " + step + " must perform exactly one combined collision query");
                 Assert.That(instance.ProgramPlayer.State, Is.EqualTo(PlaybackState.Playing));
             }
+        }
+
+        [Test]
+        public void SteadyPlaybackStep_DoesNotAllocate()
+        {
+            IRobotModel model = FakeRobotModel.CreateAbb();
+            var kinematics = new CountingKinematics(KinematicsTestSupport.CreateSolver(model));
+            var collision = new CountingCollisionWorld();
+            var dynamics = new CountingDynamics(new InverseDynamicsSolver(model));
+            JointVector home = TeachingTestSupport.Home;
+            JointVector target = home.Add(new JointVector(0.20d, 0.08d, -0.08d, 0d, 0.08d, 0.08d));
+            var instance = new RobotInstance(
+                1, model, kinematics, new MotionPlanner(model), dynamics, collision,
+                new SimulationEventBus(), NullLogSink.Instance,
+                new TeachingOptions { VelocityProfile = VelocityProfileKind.Trapezoid },
+                home);
+
+            Waypoint waypoint = new Waypoint(
+                "wp1", "wp1", target, kinematics.ForwardTcp(target), true) { SpeedScale = 1.0d };
+            var program = new RobotProgram("move", "Move", "FAKE_ABB", home, 1,
+                new[] { Instruction.MoveL(waypoint) });
+            instance.ProgramPlayer.Load(program);
+            instance.ProgramPlayer.Play();
+
+            for (int step = 0; step < 500; step++)
+            {
+                instance.AdvanceMotion(SimConstants.DeltaTime);
+                instance.DetectCollision();
+                instance.ComputeDynamics();
+                if (kinematics.ForwardCalls > 0)
+                {
+                    break;
+                }
+            }
+            Assert.That(kinematics.ForwardCalls, Is.GreaterThan(0), "motion must have started");
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int step = 0; step < 20; step++)
+            {
+                instance.AdvanceMotion(SimConstants.DeltaTime);
+                instance.DetectCollision();
+                instance.ComputeDynamics();
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.That(instance.ProgramPlayer.State, Is.EqualTo(PlaybackState.Playing));
+            Assert.That(allocated, Is.Zero, "steady playback step must not allocate managed memory");
         }
 
         [Test]

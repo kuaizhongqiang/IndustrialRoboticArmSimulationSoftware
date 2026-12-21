@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RoboSim.Core;
 using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
@@ -12,9 +13,10 @@ using CorePose = RoboSim.Core.Numerics.Pose;
 namespace RoboSim.Robot.Teaching
 {
     /// <summary>
-    /// Program playback state machine (M06 §4.6/§4.7). Segments are planned synchronously at
-    /// segment boundaries and leftover time is carried into the next segment so that multi-segment
-    /// programs do not lose up to one fixed step per segment.
+    /// Program playback state machine (M06 §4.6/§4.7). Cartesian planning is sliced across fixed
+    /// steps (P-13 / #108): the next motion instruction is pre-planned while the current segment
+    /// runs, planning waits are counted explicitly, and results are cached by deterministic key.
+    /// Leftover time is carried into the next segment.
     /// </summary>
     public sealed class ProgramPlayer : IProgramPlayer
     {
@@ -30,6 +32,9 @@ namespace RoboSim.Robot.Teaching
         private readonly ILogSink _log;
         private readonly TeachingOptions _options;
 
+        private readonly Dictionary<PlanCacheKey, ITrajectory> _planCache;
+        private readonly Queue<PlanCacheKey> _planCacheOrder;
+
         private RobotProgram _program;
         private PlaybackState _state = PlaybackState.Idle;
         private int _index;
@@ -40,6 +45,17 @@ namespace RoboSim.Robot.Teaching
         private Instruction _currentInstruction;
         private bool _singleStep;
         private JointVector _initialJoints;
+
+        private IPlanJob _activeJob;
+        private PlanCacheKey _activePlanKey;
+        private IPlanJob _prefetchJob;
+        private PlanCacheKey _prefetchKey;
+        private int _prefetchInstructionIndex = -1;
+        private ITrajectory _prefetchedTrajectory;
+        private JointVector _currentEndpointJoints;
+
+        private long _planningWaitSteps;
+        private double _planningWaitSeconds;
 
         /// <summary>Constructs a player for one robot instance.</summary>
         public ProgramPlayer(
@@ -62,6 +78,9 @@ namespace RoboSim.Robot.Teaching
             _events = events;
             _log = log;
             _options = options ?? new TeachingOptions();
+            int cacheCapacity = Math.Max(1, _options.PlanCacheCapacity);
+            _planCache = new Dictionary<PlanCacheKey, ITrajectory>(cacheCapacity);
+            _planCacheOrder = new Queue<PlanCacheKey>(cacheCapacity);
         }
 
         /// <inheritdoc/>
@@ -81,6 +100,12 @@ namespace RoboSim.Robot.Teaching
         }
 
         /// <inheritdoc/>
+        public long PlanningWaitSteps => _planningWaitSteps;
+
+        /// <inheritdoc/>
+        public double PlanningWaitSeconds => _planningWaitSeconds;
+
+        /// <inheritdoc/>
         public event Action<PlaybackState> StateChanged;
 
         /// <inheritdoc/>
@@ -95,6 +120,8 @@ namespace RoboSim.Robot.Teaching
                 return Result<bool>.Fail(ErrorCodes.M6SafetyAbort, "Stop playback before loading another program.");
             }
 
+            CancelPlanning();
+            ClearPlanCache();
             _program = program;
             _initialJoints = program.InitialJoints;
             _index = 0;
@@ -104,6 +131,8 @@ namespace RoboSim.Robot.Teaching
             _trajectory = null;
             _currentInstruction = null;
             _singleStep = false;
+            _planningWaitSteps = 0L;
+            _planningWaitSeconds = 0d;
             _guard.ResetRates();
             SetState(PlaybackState.Ready);
             return Result<bool>.Ok(true);
@@ -159,6 +188,7 @@ namespace RoboSim.Robot.Teaching
         /// <inheritdoc/>
         public void Stop(bool keepPose = false)
         {
+            CancelPlanning();
             _trajectory = null;
             _waitRemaining = 0d;
             _elapsed = 0d;
@@ -206,6 +236,12 @@ namespace RoboSim.Robot.Teaching
                 return;
             }
 
+            bool prefetchStepped = AdvancePrefetchJob();
+            // One shared planning slice per fixed step (P-13 / #108): prefetch and the active
+            // job must never both spend the budget in the same step.
+            int planningBudget = prefetchStepped ? 0 : _options.PlanIkBudgetPerStep;
+            EnsurePrefetchStarted();
+
             double remaining = deltaTime;
             int iterations = 0;
             while (remaining > TimeEpsilon && _state == PlaybackState.Playing)
@@ -235,6 +271,34 @@ namespace RoboSim.Robot.Teaching
 
                 if (_trajectory == null)
                 {
+                    if (_activeJob != null)
+                    {
+                        bool completed = _activeJob.IsComplete ||
+                                         _activeJob.Step(planningBudget);
+                        if (!completed)
+                        {
+                            _planningWaitSteps++;
+                            _planningWaitSeconds += deltaTime;
+                            return;
+                        }
+                        planningBudget = 0;
+
+                        Result<ITrajectory> planned = _activeJob.Result;
+                        _activeJob = null;
+                        if (!planned.IsSuccess)
+                        {
+                            Fault(SafetyViolation.None,
+                                planned.ErrorCode + ": " + planned.Message);
+                            return;
+                        }
+                        _trajectory = planned.Value;
+                        _elapsed = 0d;
+                        StoreTrajectory(_activePlanKey, _trajectory);
+                        CacheEndpoint(_trajectory);
+                        EnsurePrefetchStarted();
+                        continue;
+                    }
+
                     if (!StartNextInstruction())
                     {
                         return;
@@ -362,58 +426,304 @@ namespace RoboSim.Robot.Teaching
                 Fault(SafetyViolation.None, "Motion instruction has no waypoint.");
                 return false;
             }
+            if (instruction.Type == InstructionType.MoveC && !waypoint.ViaPose.HasValue)
+            {
+                Fault(SafetyViolation.None, ErrorCodes.M6MissingVia + ": MoveC requires a via pose.");
+                return false;
+            }
 
             double speedScale = _options.ClampSpeedScale(waypoint.SpeedScale);
+
+            // Adopt an already-finished prefetch for this exact instruction.
+            if (_prefetchedTrajectory != null && _prefetchInstructionIndex == _index)
+            {
+                _trajectory = _prefetchedTrajectory;
+                _prefetchedTrajectory = null;
+                _prefetchInstructionIndex = -1;
+                _elapsed = 0d;
+                CacheEndpoint(_trajectory);
+                EnsurePrefetchStarted();
+                return true;
+            }
+            if (_prefetchJob != null && _prefetchInstructionIndex == _index)
+            {
+                _activeJob = _prefetchJob;
+                _activePlanKey = _prefetchKey;
+                _prefetchJob = null;
+                _prefetchInstructionIndex = -1;
+                return true;
+            }
+
             JointVector current = _sink.Joints;
-            Result<ITrajectory> planned;
+            PlanCacheKey key = CreateCacheKey(instruction, current, speedScale);
+            if (_planCache.TryGetValue(key, out ITrajectory cached))
+            {
+                _trajectory = cached;
+                _elapsed = 0d;
+                CacheEndpoint(cached);
+                EnsurePrefetchStarted();
+                return true;
+            }
+
+            IPlanJob job = CreatePlanJob(instruction, current, speedScale, out key);
+            if (job == null)
+            {
+                Fault(SafetyViolation.None, "Unsupported motion instruction.");
+                return false;
+            }
+
+            if (job.IsComplete)
+            {
+                Result<ITrajectory> planned = job.Result;
+                if (!planned.IsSuccess)
+                {
+                    Fault(SafetyViolation.None, planned.ErrorCode + ": " + planned.Message);
+                    return false;
+                }
+                _trajectory = planned.Value;
+                _elapsed = 0d;
+                StoreTrajectory(key, _trajectory);
+                CacheEndpoint(_trajectory);
+                EnsurePrefetchStarted();
+                return true;
+            }
+
+            _activeJob = job;
+            _activePlanKey = key;
+            return true;
+        }
+
+        private IPlanJob CreatePlanJob(
+            Instruction instruction,
+            JointVector startJoints,
+            double speedScale,
+            out PlanCacheKey key)
+        {
+            Waypoint waypoint = instruction.Waypoint;
+            key = default;
+            if (waypoint == null)
+            {
+                return null;
+            }
 
             switch (instruction.Type)
             {
                 case InstructionType.MoveJ:
                 {
-                    JointVector maxVelocity = LimitVector(true, speedScale);
-                    JointVector maxAcceleration = LimitVector(false, 1d);
-                    JointVector maxJerk = JerkVector();
-                    planned = _planner.PlanJoint(
-                        _kinematics, current, waypoint.Joints, maxVelocity, maxAcceleration, maxJerk,
+                    key = CreateCacheKey(instruction, startJoints, speedScale);
+                    return _planner.BeginPlanJoint(
+                        _kinematics, startJoints, waypoint.Joints,
+                        LimitVector(true, speedScale), LimitVector(false, 1d), JerkVector(),
                         _options.VelocityProfile);
-                    break;
                 }
                 case InstructionType.MoveL:
                 {
-                    CorePose to = waypoint.HasTcpPose ? waypoint.TcpPose : _kinematics.ForwardTcp(waypoint.Joints);
-                    planned = _planner.PlanLinear(
-                        _kinematics, current, _kinematics.ForwardTcp(current), to,
+                    CorePose to = waypoint.HasTcpPose
+                        ? waypoint.TcpPose
+                        : _kinematics.ForwardTcp(waypoint.Joints);
+                    key = CreateCacheKey(instruction, startJoints, speedScale);
+                    return _planner.BeginPlanLinear(
+                        _kinematics, startJoints, _kinematics.ForwardTcp(startJoints), to,
                         _options.CreateCartesianLimits(speedScale), _options.VelocityProfile);
-                    break;
                 }
                 case InstructionType.MoveC:
                 {
                     if (!waypoint.ViaPose.HasValue)
                     {
-                        Fault(SafetyViolation.None, ErrorCodes.M6MissingVia + ": MoveC requires a via pose.");
-                        return false;
+                        return null;
                     }
-                    CorePose to = waypoint.HasTcpPose ? waypoint.TcpPose : _kinematics.ForwardTcp(waypoint.Joints);
-                    planned = _planner.PlanCircular(
-                        _kinematics, current, _kinematics.ForwardTcp(current), waypoint.ViaPose.Value, to,
+                    CorePose to = waypoint.HasTcpPose
+                        ? waypoint.TcpPose
+                        : _kinematics.ForwardTcp(waypoint.Joints);
+                    key = CreateCacheKey(instruction, startJoints, speedScale);
+                    return _planner.BeginPlanCircular(
+                        _kinematics, startJoints, _kinematics.ForwardTcp(startJoints),
+                        waypoint.ViaPose.Value, to,
                         _options.CreateCartesianLimits(speedScale), _options.VelocityProfile);
-                    break;
                 }
                 default:
-                    Fault(SafetyViolation.None, "Unsupported motion instruction.");
-                    return false;
+                    return null;
+            }
+        }
+
+        private PlanCacheKey CreateCacheKey(
+            Instruction instruction,
+            JointVector startJoints,
+            double speedScale)
+        {
+            Waypoint waypoint = instruction.Waypoint;
+            CorePose target = default;
+            bool hasVia = false;
+            CorePose via = default;
+            JointVector targetJoints = default;
+            if (waypoint != null)
+            {
+                targetJoints = waypoint.Joints;
+                if (instruction.Type == InstructionType.MoveJ)
+                {
+                    target = default;
+                }
+                else
+                {
+                    target = waypoint.HasTcpPose ? waypoint.TcpPose : default;
+                    hasVia = waypoint.ViaPose.HasValue;
+                    via = waypoint.ViaPose ?? default;
+                }
             }
 
-            if (!planned.IsSuccess)
+            return new PlanCacheKey(
+                instruction.Type, startJoints, targetJoints, target, hasVia, via,
+                speedScale, _options.VelocityProfile);
+        }
+
+        private bool AdvancePrefetchJob()
+        {
+            if (_prefetchJob == null)
             {
-                Fault(SafetyViolation.None, $"{planned.ErrorCode}: {planned.Message}");
                 return false;
             }
 
-            _trajectory = planned.Value;
-            _elapsed = 0d;
+            if (!_prefetchJob.IsComplete && !_prefetchJob.Step(_options.PlanIkBudgetPerStep))
+            {
+                return true;
+            }
+
+            Result<ITrajectory> result = _prefetchJob.Result;
+            _prefetchJob = null;
+            if (!result.IsSuccess)
+            {
+                return true; // The instruction will be planned again (and faulted) when reached.
+            }
+
+            _prefetchedTrajectory = result.Value;
+            StoreTrajectory(_prefetchKey, result.Value);
             return true;
+        }
+
+        private void EnsurePrefetchStarted()
+        {
+            if (_program == null || _trajectory == null || _prefetchJob != null ||
+                _prefetchedTrajectory != null || _currentInstruction == null ||
+                !IsMotion(_currentInstruction.Type))
+            {
+                return;
+            }
+
+            int nextIndex = FindNextMotionIndex(_index + 1);
+            if (nextIndex < 0)
+            {
+                return;
+            }
+
+            Instruction next = _program.Instructions[nextIndex];
+            if (next.Waypoint == null ||
+                (next.Type == InstructionType.MoveC && !next.Waypoint.ViaPose.HasValue))
+            {
+                return;
+            }
+
+            double speedScale = _options.ClampSpeedScale(next.Waypoint.SpeedScale);
+            PlanCacheKey key = CreateCacheKey(next, _currentEndpointJoints, speedScale);
+            if (_planCache.TryGetValue(key, out ITrajectory cached))
+            {
+                _prefetchedTrajectory = cached;
+                _prefetchKey = key;
+                _prefetchInstructionIndex = nextIndex;
+                return;
+            }
+
+            IPlanJob job = CreatePlanJob(next, _currentEndpointJoints, speedScale, out key);
+            if (job == null)
+            {
+                return;
+            }
+
+            if (job.IsComplete)
+            {
+                Result<ITrajectory> result = job.Result;
+                if (result.IsSuccess)
+                {
+                    _prefetchedTrajectory = result.Value;
+                    _prefetchKey = key;
+                    _prefetchInstructionIndex = nextIndex;
+                    StoreTrajectory(key, result.Value);
+                }
+                return;
+            }
+
+            _prefetchJob = job;
+            _prefetchKey = key;
+            _prefetchInstructionIndex = nextIndex;
+        }
+
+        private int FindNextMotionIndex(int fromIndex)
+        {
+            if (_program == null)
+            {
+                return -1;
+            }
+            for (int index = fromIndex; index < _program.Instructions.Count; index++)
+            {
+                if (IsMotion(_program.Instructions[index].Type))
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        private void CacheEndpoint(ITrajectory trajectory)
+        {
+            trajectory.EvaluateJoints(
+                trajectory.Duration, out _currentEndpointJoints, out _, out _);
+        }
+
+        private void StoreTrajectory(PlanCacheKey key, ITrajectory trajectory)
+        {
+            if (_planCache.ContainsKey(key))
+            {
+                return;
+            }
+
+            int capacity = Math.Max(1, _options.PlanCacheCapacity);
+            while (_planCache.Count >= capacity && _planCacheOrder.Count > 0)
+            {
+                PlanCacheKey evictedKey = _planCacheOrder.Dequeue();
+                if (_planCache.TryGetValue(evictedKey, out ITrajectory evicted))
+                {
+                    _planCache.Remove(evictedKey);
+                    _planner.Release(evicted);
+                }
+            }
+
+            _planCache[key] = trajectory;
+            _planCacheOrder.Enqueue(key);
+        }
+
+        private void ClearPlanCache()
+        {
+            foreach (KeyValuePair<PlanCacheKey, ITrajectory> entry in _planCache)
+            {
+                _planner.Release(entry.Value);
+            }
+            _planCache.Clear();
+            _planCacheOrder.Clear();
+        }
+
+        private void CancelPlanning()
+        {
+            if (_activeJob != null)
+            {
+                _activeJob.Cancel();
+                _activeJob = null;
+            }
+            if (_prefetchJob != null)
+            {
+                _prefetchJob.Cancel();
+                _prefetchJob = null;
+            }
+            _prefetchedTrajectory = null;
+            _prefetchInstructionIndex = -1;
         }
 
         private bool VerifyEndpoint(JointVector joints)
@@ -472,6 +782,7 @@ namespace RoboSim.Robot.Teaching
             bool repeat = _program.LoopCount == 0 || _loopIndex < _program.LoopCount;
             if (!repeat)
             {
+                CancelPlanning();
                 _index = 0;
                 _currentInstruction = null;
                 _trajectory = null;
@@ -481,6 +792,7 @@ namespace RoboSim.Robot.Teaching
                 return false;
             }
 
+            CancelPlanning();
             _index = 0;
             _currentInstruction = null;
             _trajectory = null;
@@ -491,6 +803,7 @@ namespace RoboSim.Robot.Teaching
 
         private void Fault(SafetyViolation violation, string message)
         {
+            CancelPlanning();
             _trajectory = null;
             _waitRemaining = 0d;
             _elapsed = 0d;
@@ -549,7 +862,71 @@ namespace RoboSim.Robot.Teaching
                 _model.Joints[5].MaxJerk);
         }
 
+        private static bool IsMotion(InstructionType type) =>
+            type == InstructionType.MoveJ || type == InstructionType.MoveL || type == InstructionType.MoveC;
+
         private static bool IsCartesian(InstructionType type) =>
             type == InstructionType.MoveL || type == InstructionType.MoveC;
+
+        private readonly struct PlanCacheKey : IEquatable<PlanCacheKey>
+        {
+            private readonly InstructionType _type;
+            private readonly JointVector _start;
+            private readonly JointVector _targetJoints;
+            private readonly CorePose _targetPose;
+            private readonly bool _hasVia;
+            private readonly CorePose _viaPose;
+            private readonly double _speedScale;
+            private readonly VelocityProfileKind _profile;
+
+            internal PlanCacheKey(
+                InstructionType type,
+                JointVector start,
+                JointVector targetJoints,
+                CorePose targetPose,
+                bool hasVia,
+                CorePose viaPose,
+                double speedScale,
+                VelocityProfileKind profile)
+            {
+                _type = type;
+                _start = start;
+                _targetJoints = targetJoints;
+                _targetPose = targetPose;
+                _hasVia = hasVia;
+                _viaPose = viaPose;
+                _speedScale = speedScale;
+                _profile = profile;
+            }
+
+            public bool Equals(PlanCacheKey other) =>
+                _type == other._type &&
+                _start.Equals(other._start) &&
+                _targetJoints.Equals(other._targetJoints) &&
+                _targetPose.Equals(other._targetPose) &&
+                _hasVia == other._hasVia &&
+                _viaPose.Equals(other._viaPose) &&
+                _speedScale.Equals(other._speedScale) &&
+                _profile == other._profile;
+
+            public override bool Equals(object obj) => obj is PlanCacheKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = 17;
+                    hash = hash * 31 + (int)_type;
+                    hash = hash * 31 + _start.GetHashCode();
+                    hash = hash * 31 + _targetJoints.GetHashCode();
+                    hash = hash * 31 + _targetPose.GetHashCode();
+                    hash = hash * 31 + (_hasVia ? 1 : 0);
+                    hash = hash * 31 + _viaPose.GetHashCode();
+                    hash = hash * 31 + BitConverter.DoubleToInt64Bits(_speedScale).GetHashCode();
+                    hash = hash * 31 + (int)_profile;
+                    return hash;
+                }
+            }
+        }
     }
 }
