@@ -241,13 +241,13 @@ git switch main && git pull
 - 单元测试覆盖目标：M02 运动学、M04 动力学 ≥ 90%，其余 ≥ 70%。
 - 命名：`方法名_场景_期望`。
 - 动力学验证必须用**两连杆解析解**做基准；逆解必须做正解回代（位置误差 ≤ 1e-9 m 级）。
-- 确定性验证：同输入两次运行 CSV 哈希一致；30/60/120 FPS 下轨迹一致；单步与连续运行结果一致。
+- 确定性验证（两层口径，见 `docs/05-工程/测试与验收策略.md` §5.3）：同平台/同构建下同输入两次运行 CSV 逐字节一致（SHA-256）；30/60/120/144 FPS 下轨迹一致；单步与连续运行结果一致。跨运行时（CLI .NET 8 vs 引擎 Mono/IL2CPP/WebGL）不承诺逐字节一致：时间/帧/id 列逐位相同，数值列按绝对容差 `|Δ| ≤ 1e-9` 比较（`node Tools/compare-csv.mjs <expected.csv> <actual.csv>`，退出码 0/1）。
 - 性能门槛：单子步 ≤ 4 ms，单帧仿真 ≤ 8 ms，FK ≤ 1 μs，IK ≤ 10 μs，RNEA ≤ 20 μs。
 - Web 端：Vitest 覆盖启动状态机、相机/工况/限位/导出、格式化与命令超时（`web/tests/*.test.ts`）；真实浏览器 e2e `web/tests/webgl-main-path.cjs` 覆盖"加载 → loading/booting/ready → 快照 → 相机 camera.set 回执 → 单步 → 导出"主路径（Playwright + Chromium/Edge，前置见 `Tools/GATES.md` §4）。
-- 阶段门禁：EditMode 全量、PlayMode 全量、web `typecheck`/`test`/`build`、`node Tools/verify-contract.mjs`、`node Tools/check-links.mjs`、`node Tools/verify-addressables-build.mjs`、CLI build/doctor；宿主侧一键 `node Tools/verify-gates.mjs`，完整清单与阶段验收记录见 `Tools/GATES.md`。
+- 阶段门禁：EditMode 全量、PlayMode 全量、web `typecheck`/`test`/`build`、`node Tools/verify-contract.mjs`、`node Tools/check-links.mjs`、`node Tools/test-compare-csv.mjs`、`node Tools/verify-addressables-build.mjs`、CLI build/doctor；宿主侧一键 `node Tools/verify-gates.mjs`，完整清单与阶段验收记录见 `Tools/GATES.md`。
 - 文档门禁：`node Tools/check-links.mjs`（相对链接 + `#anchor`，断链退出码 1）。
 - 契约门禁：`Tools/verify-contract.mjs` 必须在本地与 CI 通过（C#/TS 生成物与 `contracts/bridge.json` 一致）。
-- 跨端一致：CLI 与界面导出同一工况的 CSV 必须逐位一致（FR-M12-03；幂等缓存为 FR-M12-06）。
+- 跨端一致（FR-M12-03）：CLI 与界面共用同一 `CsvExporter`、同一列顺序与 `InvariantCulture`。同平台/同构建下逐字节一致；跨运行时按上述两层口径做容差比对（`Tools/compare-csv.mjs`），不承诺逐位一致（幂等缓存为 FR-M12-06）。
 - 判定细节与验收用例见 `docs/05-工程/测试与验收策略.md`。
 
 ## 8. 明确禁止
