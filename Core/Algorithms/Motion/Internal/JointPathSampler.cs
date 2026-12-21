@@ -9,6 +9,63 @@ using RoboSim.Robot.Kinematics.Abstractions;
 namespace RoboSim.Robot.Motion.Internal
 {
     /// <summary>
+    /// Reusable buffers for one Cartesian path plan (P-13 / #108): all intermediate arrays are
+    /// allocated once per workspace and reused across plans instead of per refinement pass.
+    /// </summary>
+    internal sealed class JointPathWorkspace
+    {
+        internal double[] U;
+        internal JointVector[] Q;
+        internal double[] NextU;
+        internal JointVector[] NextQ;
+        internal JointVector[] Derivatives;
+        internal readonly double[] MaxFirst = new double[6];
+        internal readonly double[] MaxSecond = new double[6];
+        internal int Count;
+        internal bool InUse;
+
+        internal JointPathWorkspace(int capacity)
+        {
+            capacity = Math.Max(2, capacity);
+            U = new double[capacity];
+            Q = new JointVector[capacity];
+            NextU = new double[capacity];
+            NextQ = new JointVector[capacity];
+            Derivatives = new JointVector[capacity];
+        }
+
+        internal int Capacity => U.Length;
+
+        internal void EnsureCapacity(int required, int maximum)
+        {
+            if (required <= U.Length)
+            {
+                return;
+            }
+
+            int capacity = U.Length;
+            while (capacity < required)
+            {
+                capacity *= 2;
+            }
+            if (maximum > 0 && capacity > maximum)
+            {
+                capacity = maximum;
+            }
+            if (capacity < required)
+            {
+                capacity = required;
+            }
+
+            Array.Resize(ref U, capacity);
+            Array.Resize(ref Q, capacity);
+            Array.Resize(ref NextU, capacity);
+            Array.Resize(ref NextQ, capacity);
+            Array.Resize(ref Derivatives, capacity);
+        }
+    }
+
+    /// <summary>
     /// Joint-space samples of a Cartesian path, connected with cubic Hermite interpolation in the
     /// normalized path parameter. Sampling and refinement happen once at plan time; evaluation is
     /// allocation-free and deterministic (M03 §4.2).
@@ -22,23 +79,22 @@ namespace RoboSim.Robot.Motion.Internal
         private readonly JointVector[] _derivatives;
         private readonly double[] _maxDerivative;
         private readonly double[] _maxSecondDerivative;
+        private readonly int _count;
+        private readonly JointPathWorkspace _workspace;
 
-        private JointPathSampler(
-            double[] u,
-            JointVector[] joints,
-            JointVector[] derivatives,
-            double[] maxDerivative,
-            double[] maxSecondDerivative)
+        internal JointPathSampler(JointPathWorkspace workspace, int count)
         {
-            _u = u;
-            _joints = joints;
-            _derivatives = derivatives;
-            _maxDerivative = maxDerivative;
-            _maxSecondDerivative = maxSecondDerivative;
+            _workspace = workspace;
+            _u = workspace.U;
+            _joints = workspace.Q;
+            _derivatives = workspace.Derivatives;
+            _maxDerivative = workspace.MaxFirst;
+            _maxSecondDerivative = workspace.MaxSecond;
+            _count = count;
         }
 
         /// <summary>Number of samples.</summary>
-        internal int Count => _u.Length;
+        internal int Count => _count;
 
         /// <summary>Largest |dq/du| for one joint over the whole path (rad per unit u).</summary>
         internal double MaxAbsDerivative(int joint) => _maxDerivative[joint];
@@ -46,126 +102,17 @@ namespace RoboSim.Robot.Motion.Internal
         /// <summary>Largest |d2q/du2| for one joint over the whole path (rad per unit u^2).</summary>
         internal double MaxAbsSecondDerivative(int joint) => _maxSecondDerivative[joint];
 
-        /// <summary>
-        /// Samples the path with inverse kinematics, then subdivides until the joint-space
-        /// interpolation reproduces the Cartesian path within the refinement tolerance.
-        /// </summary>
-        internal static Result<JointPathSampler> Build(
-            IKinematicsSolver kinematics,
-            ICartesianPath path,
-            JointVector startJoints,
-            int initialSamples,
-            MotionPlannerOptions options,
-            ILogSink log)
+        /// <summary>Returns this sampler's workspace to the planner pool (idempotent).</summary>
+        internal void ReleaseWorkspace(Stack<JointPathWorkspace> pool)
         {
-            if (kinematics == null)
+            if (_workspace == null || !_workspace.InUse)
             {
-                throw new ArgumentNullException(nameof(kinematics));
-            }
-            if (path == null)
-            {
-                throw new ArgumentNullException(nameof(path));
+                return;
             }
 
-            Result<InverseSolutionSet> seedResult = kinematics.Inverse(path.PoseAt(0d), startJoints);
-            if (!seedResult.IsSuccess)
-            {
-                return Result<JointPathSampler>.Fail(seedResult.ErrorCode, seedResult.Message);
-            }
-
-            JointVector seed = seedResult.Value.Selected;
-            if (seed.MaxAbsDifference(startJoints) > options.BranchJumpRadians)
-            {
-                log?.Log(LogSeverity.Warning, ErrorCodes.M2NoValidBranch,
-                    "Start joints do not match the requested start pose; using the nearest IK branch.");
-            }
-
-            int initialCount = Math.Max(1, initialSamples);
-            var uList = new List<double>(initialCount + 1);
-            var qList = new List<JointVector>(initialCount + 1);
-            uList.Add(0d);
-            qList.Add(seed);
-
-            JointVector previous = seed;
-            for (int i = 1; i <= initialCount; i++)
-            {
-                double u = (double)i / initialCount;
-                Result<JointVector> sample = SampleAt(kinematics, path, u, previous, options);
-                if (!sample.IsSuccess)
-                {
-                    return Result<JointPathSampler>.Fail(sample.ErrorCode, sample.Message);
-                }
-                uList.Add(u);
-                qList.Add(sample.Value);
-                previous = sample.Value;
-            }
-
-            int maxSamples = Math.Max(initialCount + 1, options.MaxPathSamples);
-            for (int pass = 0; pass < options.MaxRefinementPasses && uList.Count < maxSamples; pass++)
-            {
-                JointVector[] derivatives = ComputeNodeDerivatives(uList, qList);
-                bool inserted = false;
-                int added = 0;
-
-                var nextU = new List<double>(uList.Count * 2);
-                var nextQ = new List<JointVector>(qList.Count * 2);
-                for (int i = 0; i < uList.Count - 1; i++)
-                {
-                    nextU.Add(uList[i]);
-                    nextQ.Add(qList[i]);
-
-                    if (uList.Count + added >= maxSamples)
-                    {
-                        continue;
-                    }
-
-                    double midU = 0.5 * (uList[i] + uList[i + 1]);
-                    bool needsInsert = NeedsRefinement(
-                        kinematics, path, options, uList[i], qList[i], derivatives[i],
-                        uList[i + 1], qList[i + 1], derivatives[i + 1]);
-
-                    if (needsInsert)
-                    {
-                        Result<JointVector> midpoint = SampleAt(kinematics, path, midU, qList[i], options);
-                        if (!midpoint.IsSuccess)
-                        {
-                            return Result<JointPathSampler>.Fail(midpoint.ErrorCode, midpoint.Message);
-                        }
-                        nextU.Add(midU);
-                        nextQ.Add(midpoint.Value);
-                        inserted = true;
-                        added++;
-                    }
-                }
-
-                nextU.Add(uList[uList.Count - 1]);
-                nextQ.Add(qList[qList.Count - 1]);
-
-                if (!inserted)
-                {
-                    break;
-                }
-
-                uList = nextU;
-                qList = nextQ;
-            }
-
-            Result<bool> acceptance = CheckAcceptance(kinematics, path, options, uList, qList);
-            if (!acceptance.IsSuccess)
-            {
-                return Result<JointPathSampler>.Fail(acceptance.ErrorCode, acceptance.Message);
-            }
-            if (!acceptance.Value)
-            {
-                return Result<JointPathSampler>.Fail(ErrorCodes.M3Infeasible,
-                    "The Cartesian path cannot be reproduced within the deviation tolerance.");
-            }
-
-            JointVector[] finalDerivatives = ComputeNodeDerivatives(uList, qList);
-            ComputeMaxima(uList, qList, finalDerivatives, out double[] maxFirst, out double[] maxSecond);
-
-            return Result<JointPathSampler>.Ok(new JointPathSampler(
-                uList.ToArray(), qList.ToArray(), finalDerivatives, maxFirst, maxSecond));
+            _workspace.InUse = false;
+            _workspace.Count = 0;
+            pool?.Push(_workspace);
         }
 
         /// <summary>
@@ -178,7 +125,7 @@ namespace RoboSim.Robot.Motion.Internal
             out JointVector derivatives,
             out JointVector secondDerivatives)
         {
-            int last = _u.Length - 1;
+            int last = _count - 1;
             if (u <= _u[0] || last == 0)
             {
                 joints = _joints[0];
@@ -226,7 +173,7 @@ namespace RoboSim.Robot.Motion.Internal
                 _joints[low], _derivatives[low], _joints[high], _derivatives[high], interval, alpha);
         }
 
-        private static Result<JointVector> SampleAt(
+        internal static Result<JointVector> SampleAt(
             IKinematicsSolver kinematics,
             ICartesianPath path,
             double u,
@@ -256,7 +203,7 @@ namespace RoboSim.Robot.Motion.Internal
             return Result<JointVector>.Ok(joints);
         }
 
-        private static bool NeedsRefinement(
+        internal static bool NeedsRefinement(
             IKinematicsSolver kinematics,
             ICartesianPath path,
             MotionPlannerOptions options,
@@ -297,61 +244,49 @@ namespace RoboSim.Robot.Motion.Internal
             return false;
         }
 
-        private static Result<bool> CheckAcceptance(
+        internal static void AcceptanceError(
             IKinematicsSolver kinematics,
             ICartesianPath path,
-            MotionPlannerOptions options,
-            List<double> u,
-            List<JointVector> q)
+            double u0,
+            JointVector q0,
+            JointVector d0,
+            double u1,
+            JointVector q1,
+            JointVector d1,
+            out double positionError,
+            out double orientationError)
         {
-            JointVector[] derivatives = ComputeNodeDerivatives(u, q);
-            double worstPosition = 0d;
-            double worstOrientation = 0d;
-
-            for (int i = 0; i < u.Count - 1; i++)
+            double interval = u1 - u0;
+            if (interval <= MinimumInterval)
             {
-                double interval = u[i + 1] - u[i];
-                if (interval <= MinimumInterval)
-                {
-                    continue;
-                }
-
-                double alpha = 0.5;
-                JointVector interpolated = Hermite(q[i], derivatives[i], q[i + 1], derivatives[i + 1], interval, alpha);
-                Pose predicted = kinematics.ForwardTcp(interpolated);
-                Pose exact = path.PoseAt(u[i] + interval * alpha);
-
-                double positionError = (predicted.Position - exact.Position).Length;
-                if (positionError > worstPosition)
-                {
-                    worstPosition = positionError;
-                }
-
-                double orientationError = RotationMath.AngleBetween(predicted.Rotation, exact.Rotation);
-                if (orientationError > worstOrientation)
-                {
-                    worstOrientation = orientationError;
-                }
+                positionError = 0d;
+                orientationError = 0d;
+                return;
             }
 
-            if (double.IsNaN(worstPosition) || double.IsNaN(worstOrientation))
-            {
-                return Result<bool>.Fail(ErrorCodes.M2Numerical, "Path refinement produced NaN.");
-            }
+            const double alpha = 0.5d;
+            JointVector interpolated = Hermite(q0, d0, q1, d1, interval, alpha);
+            Pose predicted = kinematics.ForwardTcp(interpolated);
+            Pose exact = path.PoseAt(u0 + interval * alpha);
 
-            return Result<bool>.Ok(
-                worstPosition <= options.AcceptancePathTolerance &&
-                worstOrientation <= options.AcceptanceOrientationTolerance);
+            positionError = (predicted.Position - exact.Position).Length;
+            orientationError = RotationMath.AngleBetween(predicted.Rotation, exact.Rotation);
         }
 
-        private static JointVector[] ComputeNodeDerivatives(List<double> u, List<JointVector> q)
+        internal static void ComputeNodeDerivatives(
+            double[] u,
+            JointVector[] q,
+            int count,
+            JointVector[] derivatives)
         {
-            int count = u.Count;
-            var derivatives = new JointVector[count];
+            if (count <= 0)
+            {
+                return;
+            }
             if (count == 1)
             {
                 derivatives[0] = JointVector.Zero;
-                return derivatives;
+                return;
             }
 
             derivatives[0] = q[1].Subtract(q[0]).Scale(1d / (u[1] - u[0]));
@@ -362,21 +297,23 @@ namespace RoboSim.Robot.Motion.Internal
             {
                 derivatives[i] = q[i + 1].Subtract(q[i - 1]).Scale(1d / (u[i + 1] - u[i - 1]));
             }
-
-            return derivatives;
         }
 
-        private static void ComputeMaxima(
-            List<double> u,
-            List<JointVector> q,
+        internal static void ComputeMaxima(
+            double[] u,
+            JointVector[] q,
             JointVector[] derivatives,
-            out double[] maxFirst,
-            out double[] maxSecond)
+            int count,
+            double[] maxFirst,
+            double[] maxSecond)
         {
-            maxFirst = new double[6];
-            maxSecond = new double[6];
+            for (int joint = 0; joint < 6; joint++)
+            {
+                maxFirst[joint] = 0d;
+                maxSecond[joint] = 0d;
+            }
 
-            for (int i = 0; i < derivatives.Length; i++)
+            for (int i = 0; i < count; i++)
             {
                 for (int joint = 0; joint < 6; joint++)
                 {
@@ -389,7 +326,7 @@ namespace RoboSim.Robot.Motion.Internal
             }
 
             double[] fractions = { 0d, 0.25, 0.5, 0.75, 1d };
-            for (int i = 0; i < u.Count - 1; i++)
+            for (int i = 0; i < count - 1; i++)
             {
                 double interval = u[i + 1] - u[i];
                 if (interval <= MinimumInterval)

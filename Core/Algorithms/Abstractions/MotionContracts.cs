@@ -112,6 +112,27 @@ namespace RoboSim.Robot.Motion.Abstractions
             out JointVector accelerations);
     }
 
+    /// <summary>
+    /// Resumable planning job (P-13 / #108). <see cref="Step"/> performs at most the supplied
+    /// number of work units (IK evaluations and refinement/acceptance edge checks) and returns
+    /// true when the job has finished (successfully or with a failure in <see cref="Result"/>).
+    /// </summary>
+    public interface IPlanJob
+    {
+        /// <summary>True once the job finished (success or failure).</summary>
+        bool IsComplete { get; }
+
+        /// <summary>Final result; only valid when <see cref="IsComplete"/> is true.</summary>
+        Result<ITrajectory> Result { get; }
+
+        /// <summary>Advances the job by at most the given work-unit budget; returns true when complete.</summary>
+        /// <param name="maxIkEvaluations">Maximum IK evaluations / refinement edge checks for this call.</param>
+        bool Step(int maxIkEvaluations);
+
+        /// <summary>Abandons an unfinished job and releases any internal workspace.</summary>
+        void Cancel();
+    }
+
     /// <summary>Plans joint-space and Cartesian trajectories.</summary>
     public interface IMotionPlanner
     {
@@ -160,5 +181,37 @@ namespace RoboSim.Robot.Motion.Abstractions
             Pose to,
             MotionLimits limits,
             VelocityProfileKind kind);
+
+        /// <summary>Creates a resumable joint-space planning job (completes without IK work).</summary>
+        IPlanJob BeginPlanJoint(
+            IKinematicsSolver kinematics,
+            JointVector from,
+            JointVector to,
+            JointVector maxVelocity,
+            JointVector maxAcceleration,
+            JointVector maxJerk,
+            VelocityProfileKind kind);
+
+        /// <summary>Creates a resumable Cartesian straight-line planning job.</summary>
+        IPlanJob BeginPlanLinear(
+            IKinematicsSolver kinematics,
+            JointVector startJoints,
+            Pose from,
+            Pose to,
+            MotionLimits limits,
+            VelocityProfileKind kind);
+
+        /// <summary>Creates a resumable Cartesian circular planning job.</summary>
+        IPlanJob BeginPlanCircular(
+            IKinematicsSolver kinematics,
+            JointVector startJoints,
+            Pose from,
+            Pose via,
+            Pose to,
+            MotionLimits limits,
+            VelocityProfileKind kind);
+
+        /// <summary>Releases a trajectory's planning workspace back to the planner pool (idempotent).</summary>
+        void Release(ITrajectory trajectory);
     }
 }

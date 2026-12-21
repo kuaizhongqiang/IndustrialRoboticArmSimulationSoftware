@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RoboSim.Core;
 using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
@@ -19,6 +20,7 @@ namespace RoboSim.Robot.Motion
         private readonly IRobotModel _model;
         private readonly ILogSink _log;
         private readonly MotionPlannerOptions _options;
+        private readonly Stack<JointPathWorkspace> _workspacePool = new Stack<JointPathWorkspace>();
 
         /// <summary>Constructs a planner for <paramref name="model"/>.</summary>
         public MotionPlanner(IRobotModel model, ILogSink log = null)
@@ -135,39 +137,84 @@ namespace RoboSim.Robot.Motion
             MotionLimits limits,
             VelocityProfileKind kind)
         {
+            IPlanJob job = BeginPlanLinear(kinematics, startJoints, from, to, limits, kind);
+            while (!job.Step(int.MaxValue))
+            {
+            }
+            return job.Result;
+        }
+
+        /// <inheritdoc/>
+        public Result<ITrajectory> PlanCircular(
+            IKinematicsSolver kinematics,
+            JointVector startJoints,
+            Pose from,
+            Pose via,
+            Pose to,
+            MotionLimits limits,
+            VelocityProfileKind kind)
+        {
+            IPlanJob job = BeginPlanCircular(kinematics, startJoints, from, via, to, limits, kind);
+            while (!job.Step(int.MaxValue))
+            {
+            }
+            return job.Result;
+        }
+
+        /// <inheritdoc/>
+        public IPlanJob BeginPlanJoint(
+            IKinematicsSolver kinematics,
+            JointVector from,
+            JointVector to,
+            JointVector maxVelocity,
+            JointVector maxAcceleration,
+            JointVector maxJerk,
+            VelocityProfileKind kind)
+        {
+            return new CompletedPlanJob(PlanJoint(
+                kinematics, from, to, maxVelocity, maxAcceleration, maxJerk, kind));
+        }
+
+        /// <inheritdoc/>
+        public IPlanJob BeginPlanLinear(
+            IKinematicsSolver kinematics,
+            JointVector startJoints,
+            Pose from,
+            Pose to,
+            MotionLimits limits,
+            VelocityProfileKind kind)
+        {
             if (kinematics == null)
             {
                 throw new ArgumentNullException(nameof(kinematics));
             }
             if (kind != VelocityProfileKind.Trapezoid && kind != VelocityProfileKind.SCurve)
             {
-                return Fail(ErrorCodes.M3InvalidParameters, "Unknown velocity profile kind.");
+                return new CompletedPlanJob(Fail(ErrorCodes.M3InvalidParameters, "Unknown velocity profile kind."));
             }
             if (!from.IsFinite || !to.IsFinite)
             {
-                return Fail(ErrorCodes.M3InvalidParameters, "Linear motion poses must be finite.");
+                return new CompletedPlanJob(
+                    Fail(ErrorCodes.M3InvalidParameters, "Linear motion poses must be finite."));
             }
 
             var path = new LinearPath(from, to);
             if (path.LinearRatePerUnit <= Tolerances.MotionDistance &&
                 path.AngularRatePerUnit <= Tolerances.MotionAngle)
             {
-                return Fail(ErrorCodes.M3Coincident,
-                    "Linear motion start and target poses coincide.");
+                return new CompletedPlanJob(
+                    Fail(ErrorCodes.M3Coincident, "Linear motion start and target poses coincide."));
             }
 
-            Result<JointPathSampler> sampled = JointPathSampler.Build(
-                kinematics, path, startJoints, _options.LinearInitialSamples, _options, _log);
-            if (!sampled.IsSuccess)
-            {
-                return Fail(sampled.ErrorCode, sampled.Message);
-            }
-
-            return BuildCartesianTrajectory(kinematics, path, sampled.Value, limits, kind);
+            JointPathWorkspace workspace = AcquireWorkspace(_options.LinearInitialSamples);
+            var samplerJob = new JointPathSamplerJob(
+                kinematics, path, startJoints, _options.LinearInitialSamples, _options, _log, workspace);
+            return new CartesianPlanJob(
+                this, kinematics, path, samplerJob, workspace, limits, kind);
         }
 
         /// <inheritdoc/>
-        public Result<ITrajectory> PlanCircular(
+        public IPlanJob BeginPlanCircular(
             IKinematicsSolver kinematics,
             JointVector startJoints,
             Pose from,
@@ -182,23 +229,138 @@ namespace RoboSim.Robot.Motion
             }
             if (kind != VelocityProfileKind.Trapezoid && kind != VelocityProfileKind.SCurve)
             {
-                return Fail(ErrorCodes.M3InvalidParameters, "Unknown velocity profile kind.");
+                return new CompletedPlanJob(Fail(ErrorCodes.M3InvalidParameters, "Unknown velocity profile kind."));
             }
 
             Result<CircularPath> pathResult = CircularPath.Create(from, via, to);
             if (!pathResult.IsSuccess)
             {
-                return Fail(pathResult.ErrorCode, pathResult.Message);
+                return new CompletedPlanJob(Fail(pathResult.ErrorCode, pathResult.Message));
             }
 
-            Result<JointPathSampler> sampled = JointPathSampler.Build(
-                kinematics, pathResult.Value, startJoints, _options.CircularInitialSamples, _options, _log);
-            if (!sampled.IsSuccess)
+            JointPathWorkspace workspace = AcquireWorkspace(_options.CircularInitialSamples);
+            var samplerJob = new JointPathSamplerJob(
+                kinematics, pathResult.Value, startJoints, _options.CircularInitialSamples, _options, _log, workspace);
+            return new CartesianPlanJob(
+                this, kinematics, pathResult.Value, samplerJob, workspace, limits, kind);
+        }
+
+        /// <inheritdoc/>
+        public void Release(ITrajectory trajectory)
+        {
+            if (trajectory is CartesianTrajectory cartesian)
             {
-                return Fail(sampled.ErrorCode, sampled.Message);
+                cartesian.ReleaseWorkspace(_workspacePool);
+            }
+        }
+
+        private JointPathWorkspace AcquireWorkspace(int initialSamples)
+        {
+            int initialCount = Math.Max(1, initialSamples);
+            int maxSamples = Math.Max(initialCount + 1, _options.MaxPathSamples);
+            JointPathWorkspace workspace;
+            if (_workspacePool.Count > 0)
+            {
+                workspace = _workspacePool.Pop();
+                workspace.InUse = true;
+                workspace.Count = 0;
+                workspace.EnsureCapacity(
+                    Math.Min(maxSamples, Math.Max(initialCount + 1, 64)), maxSamples);
+            }
+            else
+            {
+                workspace = new JointPathWorkspace(
+                    Math.Min(maxSamples, Math.Max(initialCount + 1, 64)));
+            }
+            return workspace;
+        }
+
+        private void ReleaseWorkspace(JointPathWorkspace workspace)
+        {
+            if (workspace == null || !workspace.InUse)
+            {
+                return;
+            }
+            workspace.InUse = false;
+            workspace.Count = 0;
+            _workspacePool.Push(workspace);
+        }
+
+        private sealed class CartesianPlanJob : IPlanJob
+        {
+            private readonly MotionPlanner _owner;
+            private readonly IKinematicsSolver _kinematics;
+            private readonly ICartesianPath _path;
+            private readonly JointPathSamplerJob _sampler;
+            private readonly JointPathWorkspace _workspace;
+            private readonly MotionLimits _limits;
+            private readonly VelocityProfileKind _kind;
+            private Result<ITrajectory> _result;
+            private bool _complete;
+
+            internal CartesianPlanJob(
+                MotionPlanner owner,
+                IKinematicsSolver kinematics,
+                ICartesianPath path,
+                JointPathSamplerJob sampler,
+                JointPathWorkspace workspace,
+                MotionLimits limits,
+                VelocityProfileKind kind)
+            {
+                _owner = owner;
+                _kinematics = kinematics;
+                _path = path;
+                _sampler = sampler;
+                _workspace = workspace;
+                _limits = limits;
+                _kind = kind;
             }
 
-            return BuildCartesianTrajectory(kinematics, pathResult.Value, sampled.Value, limits, kind);
+            public bool IsComplete => _complete;
+
+            public Result<ITrajectory> Result => _result;
+
+            public bool Step(int maxIkEvaluations)
+            {
+                if (_complete)
+                {
+                    return true;
+                }
+                if (!_sampler.Step(maxIkEvaluations))
+                {
+                    return false;
+                }
+
+                Result<JointPathSampler> sampled = _sampler.Result;
+                if (!sampled.IsSuccess)
+                {
+                    _result = Fail(sampled.ErrorCode, sampled.Message);
+                    _owner.ReleaseWorkspace(_workspace);
+                    _complete = true;
+                    return true;
+                }
+
+                Result<ITrajectory> built = _owner.BuildCartesianTrajectory(
+                    _kinematics, _path, sampled.Value, _limits, _kind);
+                if (!built.IsSuccess)
+                {
+                    _owner.ReleaseWorkspace(_workspace);
+                }
+                _result = built;
+                _complete = true;
+                return true;
+            }
+
+            public void Cancel()
+            {
+                if (_complete)
+                {
+                    return;
+                }
+                _complete = true;
+                _result = Fail(ErrorCodes.M3Infeasible, "Planning job was cancelled.");
+                _owner.ReleaseWorkspace(_workspace);
+            }
         }
 
         private Result<ITrajectory> BuildCartesianTrajectory(

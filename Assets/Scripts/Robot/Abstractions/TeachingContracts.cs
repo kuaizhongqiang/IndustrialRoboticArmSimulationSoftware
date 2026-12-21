@@ -163,6 +163,12 @@ namespace RoboSim.Robot.Teaching.Abstractions
         /// <summary>Lowest speed scale applied in the singularity slow-down band (positive).</summary>
         public double SingularityMinimumSpeedScale { get; set; } = 0.05d;
 
+        /// <summary>Planning work budget per fixed step (IK evaluations / refinement edges, P-13 / #108).</summary>
+        public int PlanIkBudgetPerStep { get; set; } = 8;
+
+        /// <summary>Maximum number of cached planned trajectories per player (FIFO eviction).</summary>
+        public int PlanCacheCapacity { get; set; } = 32;
+
         /// <summary>
         /// Jog watchdog lease in fixed steps (P-12). 240 steps = 1 s at 1/240 s. Safety policy
         /// default, not a physical robot parameter (AR-10); not configurable from robot JSON.
@@ -435,6 +441,12 @@ namespace RoboSim.Robot.Teaching.Abstractions
 
         /// <summary>Index of the instruction being executed, or the next one when between instructions.</summary>
         int CurrentInstructionIndex { get; }
+
+        /// <summary>Number of fixed steps spent waiting for a sliced planning job (P-13 / #108).</summary>
+        long PlanningWaitSteps { get; }
+
+        /// <summary>Simulation seconds spent waiting for a sliced planning job (P-13 / #108).</summary>
+        double PlanningWaitSeconds { get; }
 
         /// <summary>Raised whenever <see cref="State"/> changes.</summary>
         event Action<PlaybackState> StateChanged;
