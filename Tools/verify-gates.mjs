@@ -6,6 +6,7 @@
  * Gates:
  *   - contract     : node Tools/verify-contract.mjs
  *   - links        : node Tools/check-links.mjs
+ *   - tools:test   : node Tools/test-compare-csv.mjs
  *   - web:typecheck: npm run typecheck (web/)
  *   - web:test     : npm test (web/)
  *   - web:build    : npm run build (web/)
@@ -17,7 +18,7 @@
  * The real-browser WebGL main-path e2e is opt-in (needs Playwright + Chromium/Edge) and documented
  * there as well.
  *
- * Usage: node Tools/verify-gates.mjs [--skip-cli] [--skip-addressables] [--skip-web]
+ * Usage: node Tools/verify-gates.mjs [--skip-cli] [--skip-addressables] [--skip-web] [--skip-tools]
  * Exit: 0 only when every executed gate passed.
  */
 import { spawnSync } from 'node:child_process';
@@ -63,6 +64,9 @@ if (!skip.has('--skip-contract')) {
 }
 if (!skip.has('--skip-links')) {
   gates.push(['links', node, ['Tools/check-links.mjs'], repoRoot]);
+}
+if (!skip.has('--skip-tools')) {
+  gates.push(['tools:test', node, ['Tools/test-compare-csv.mjs'], repoRoot]);
 }
 if (!skip.has('--skip-web')) {
   gates.push(['web:typecheck', npm, ['run', 'typecheck'], webRoot]);

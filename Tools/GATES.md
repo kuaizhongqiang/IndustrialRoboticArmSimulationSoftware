@@ -9,13 +9,14 @@
 
 ```powershell
 node Tools/verify-gates.mjs
-# 可选：--skip-cli / --skip-addressables / --skip-web
+# 可选：--skip-cli / --skip-addressables / --skip-web / --skip-tools
 ```
 
 | gate | 命令 | 通过标准 |
 | --- | --- | --- |
 | `contract` | `node Tools/verify-contract.mjs` | `[OK] contract: 36 messages verified`，exit 0 |
 | `links` | `node Tools/check-links.mjs` | `broken=0`，exit 0 |
+| `tools:test` | `node Tools/test-compare-csv.mjs` | 全部检查通过（一致通过、越界失败、结构/标识列校验），exit 0 |
 | `web:typecheck` | `cd web && npm run typecheck` | exit 0 |
 | `web:test` | `cd web && npm test` | 全部 test files / tests passed，0 failed |
 | `web:build` | `cd web && npm run build` | exit 0，产出 `web/dist/`（不入库） |
