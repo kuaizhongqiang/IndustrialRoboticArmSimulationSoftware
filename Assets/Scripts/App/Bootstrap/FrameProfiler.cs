@@ -55,23 +55,35 @@ namespace RoboSim.App.Bootstrap
         /// <summary>Most recent render-frame duration in milliseconds.</summary>
         public double LastFrameMs { get; private set; }
 
+        /// <summary>Number of buffered fixed-step samples (capped at the 1024-entry window).</summary>
+        public int StepSampleCount => Math.Min(_stepCount, WindowSize);
+
+        /// <summary>Number of buffered render-frame samples (capped at the 1024-entry window).</summary>
+        public int FrameSampleCount => Math.Min(_frameCount, WindowSize);
+
+        /// <summary>Mean of the buffered fixed-step durations; zero before the first sample.</summary>
+        public double StepMeanMs => Mean(_steps, StepSampleCount);
+
+        /// <summary>Mean of the buffered render-frame durations; zero before the first sample.</summary>
+        public double FrameMeanMs => Mean(_frames, FrameSampleCount);
+
         /// <summary>P95 of the buffered fixed-step durations; zero before the first sample.</summary>
-        public double StepP95Ms => Percentile(_steps, _stepScratch, Math.Min(_stepCount, WindowSize), 0.95d);
+        public double StepP95Ms => Percentile(_steps, _stepScratch, StepSampleCount, 0.95d);
 
         /// <summary>P99 of the buffered fixed-step durations; zero before the first sample.</summary>
-        public double StepP99Ms => Percentile(_steps, _stepScratch, Math.Min(_stepCount, WindowSize), 0.99d);
+        public double StepP99Ms => Percentile(_steps, _stepScratch, StepSampleCount, 0.99d);
 
         /// <summary>Maximum of the buffered fixed-step durations; zero before the first sample.</summary>
-        public double StepMaxMs => Maximum(_steps, Math.Min(_stepCount, WindowSize));
+        public double StepMaxMs => Maximum(_steps, StepSampleCount);
 
         /// <summary>P95 of the buffered render-frame durations; zero before the first sample.</summary>
-        public double FrameP95Ms => Percentile(_frames, _frameScratch, Math.Min(_frameCount, WindowSize), 0.95d);
+        public double FrameP95Ms => Percentile(_frames, _frameScratch, FrameSampleCount, 0.95d);
 
         /// <summary>P99 of the buffered render-frame durations; zero before the first sample.</summary>
-        public double FrameP99Ms => Percentile(_frames, _frameScratch, Math.Min(_frameCount, WindowSize), 0.99d);
+        public double FrameP99Ms => Percentile(_frames, _frameScratch, FrameSampleCount, 0.99d);
 
         /// <summary>Maximum of the buffered render-frame durations; zero before the first sample.</summary>
-        public double FrameMaxMs => Maximum(_frames, Math.Min(_frameCount, WindowSize));
+        public double FrameMaxMs => Maximum(_frames, FrameSampleCount);
 
         /// <summary>Records one fixed-step duration; warns above <see cref="StepWarnMs"/>.</summary>
         /// <param name="milliseconds">Measured duration in milliseconds.</param>
@@ -154,6 +166,21 @@ namespace RoboSim.App.Bootstrap
                 }
             }
             return maximum;
+        }
+
+        private static double Mean(double[] window, int count)
+        {
+            if (count <= 0)
+            {
+                return 0d;
+            }
+
+            double sum = 0d;
+            for (int index = 0; index < count; index++)
+            {
+                sum += window[index];
+            }
+            return sum / count;
         }
 
         /// <summary>

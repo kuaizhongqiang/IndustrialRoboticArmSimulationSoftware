@@ -35,6 +35,18 @@
       "unknown": "int",
       "unattached": "int"
     },
+    "PerfSnapshot": {
+      "stepMeanMs": "double",
+      "stepP95Ms": "double",
+      "stepP99Ms": "double",
+      "stepMaxMs": "double",
+      "frameMeanMs": "double",
+      "frameP95Ms": "double",
+      "frameP99Ms": "double",
+      "frameMaxMs": "double",
+      "stepSamples": "int",
+      "frameSamples": "int"
+    },
     "RobotSnapshot": {
       "robotId": "int",
       "jointsDeg": "double[6]",
@@ -97,7 +109,8 @@
       "type": "state.snapshot", "dir": "downstream", "kind": "fact", "channel": "both",
       "payload": {
         "phase": "string", "frameIndex": "long", "simTime": "double", "paused": "bool",
-        "timeScale": "double", "robot": "RobotSnapshot", "bridge": "BridgeStats"
+        "timeScale": "double", "robot": "RobotSnapshot", "bridge": "BridgeStats",
+        "perf": "PerfSnapshot"
       },
       "frequencyLimit": "50ms", "producer": "engine", "consumer": "web|cli",
       "onLost": "panelLag", "sinceVersion": 1, "permission": "read"

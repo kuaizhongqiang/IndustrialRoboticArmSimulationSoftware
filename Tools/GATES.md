@@ -68,8 +68,23 @@ $env:CHROME_PATH = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
 node tests/webgl-main-path.cjs
 ```
 
-通过标准：`SUMMARY ... failed=0`，exit 0。当前检查项：页面加载、`boot — loading → boot — booting → boot — ready`、进入仿真、`state.snapshot` 渲染、初始空工况与 `scenario.loaded(scenarioId="")` 一致、画布滚轮触发 `camera.set` 且引擎回执 `ok=true`、`sim.step` 回执 ok、`telemetry.export` 触发 CSV 下载、无页面运行时错误。
+通过标准：`SUMMARY ... failed=0`，exit 0。当前检查项：页面加载、`boot — loading → boot — booting → boot — ready`、进入仿真、`state.snapshot` 渲染、初始空工况与 `scenario.loaded(scenarioId="")` 一致、画布滚轮触发 `camera.set` 且引擎回执 `ok=true`、`sim.step` 回执 ok、`telemetry.export` 触发 CSV 下载、无页面运行时错误、无 Unity 运行时 console.error。
 说明：WebGL 端到端**切换工况**受既有缺口 #142 限制，不在主路径断言内。
+
+### 4.1 WebGL 构建态性能采样（P-24/#119，K-01/K-02/K-03）
+
+```powershell
+# 与 §4 相同的前置（webgl-main-path 的部署与预览服务）
+node web/tests/webgl-performance.cjs --out Temp/webgl-perf.json    # 默认 headless + SwiftShader，5 s 窗口
+# 参考硬件帧率验收（K-02）：本机 GPU 可见窗口，断言 rAF 平均 FPS ≥ 60 且 P95 帧间隔 ≤ 16.7 ms
+$env:WEBGL_PERF_HEADED = '1'; $env:WEBGL_PERF_ASSERT_FPS = '1'
+node web/tests/webgl-performance.cjs --out Temp/webgl-perf-k02.json
+# 2 小时稳定性长跑（K-03）：30 s 间隔采点（frameIndex 持续推进、无运行时错误、可选 JS heap）
+$env:WEBGL_PERF_STABILITY_MINUTES = '120'
+node web/tests/webgl-performance.cjs --out Temp/webgl-stability.json
+```
+
+通过标准：脚本 `SUMMARY ... failed=0`，exit 0；输出 `PERF {json}` 含引擎 `state.snapshot.perf`（step/frame 的 mean/P95/P99/max 与样本数）、浏览器 rAF 统计与仿真推进倍率。WebGL 不提供 `GC.GetAllocatedBytesForCurrentThread`，GC.Alloc 记 N/A，以 `PerformanceRegressionTests` 的编辑器 Mono 0.00 bytes/step 作为回归证据。headless SwiftShader 下的 rAF FPS 不作为 NFR-PERF-01 证据。
 
 ## 5. 阶段验收记录
 
