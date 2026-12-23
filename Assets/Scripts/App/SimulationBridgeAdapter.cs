@@ -378,7 +378,25 @@ namespace RoboSim.App
                         { "unattached", stats.Unattached },
                     }
                 },
+                { "perf", BuildPerfSnapshot(_host.Profiler) },
             });
+        }
+
+        private static Dictionary<string, object> BuildPerfSnapshot(FrameProfiler profiler)
+        {
+            return new Dictionary<string, object>
+            {
+                { "stepMeanMs", profiler.StepMeanMs },
+                { "stepP95Ms", profiler.StepP95Ms },
+                { "stepP99Ms", profiler.StepP99Ms },
+                { "stepMaxMs", profiler.StepMaxMs },
+                { "frameMeanMs", profiler.FrameMeanMs },
+                { "frameP95Ms", profiler.FrameP95Ms },
+                { "frameP99Ms", profiler.FrameP99Ms },
+                { "frameMaxMs", profiler.FrameMaxMs },
+                { "stepSamples", profiler.StepSampleCount },
+                { "frameSamples", profiler.FrameSampleCount },
+            };
         }
 
         private static double[] ToDegrees(JointVector joints)

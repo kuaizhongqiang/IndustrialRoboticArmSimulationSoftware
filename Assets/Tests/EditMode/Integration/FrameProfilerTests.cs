@@ -64,6 +64,24 @@ namespace RoboSim.Tests.EditMode.Integration
         }
 
         [Test]
+        public void RecordStepAndFrame_ExposeMeanAndSampleCount()
+        {
+            var profiler = new FrameProfiler();
+            Assert.That(profiler.StepMeanMs, Is.EqualTo(0d));
+            Assert.That(profiler.StepSampleCount, Is.EqualTo(0));
+
+            profiler.RecordStep(1d);
+            profiler.RecordStep(3d);
+            profiler.RecordFrame(4d);
+            profiler.RecordFrame(8d);
+
+            Assert.That(profiler.StepSampleCount, Is.EqualTo(2));
+            Assert.That(profiler.StepMeanMs, Is.EqualTo(2d).Within(1e-12d));
+            Assert.That(profiler.FrameSampleCount, Is.EqualTo(2));
+            Assert.That(profiler.FrameMeanMs, Is.EqualTo(6d).Within(1e-12d));
+        }
+
+        [Test]
         public void RecordStep_ExposesP99AndMax()
         {
             var profiler = new FrameProfiler();

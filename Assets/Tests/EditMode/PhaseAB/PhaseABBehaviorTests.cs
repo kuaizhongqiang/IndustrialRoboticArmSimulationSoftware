@@ -215,6 +215,41 @@ namespace RoboSim.Tests.EditMode.PhaseAB
         }
 
         [Test]
+        public void P01_StateSnapshot_IncludesProfilerPerfFields()
+        {
+            using (IntegrationTestSupport.Rig rig = IntegrationTestSupport.CreateRig())
+            {
+                IRobotInstance robot = IntegrationTestSupport.AddInstance(
+                    rig, IntegrationTestSupport.Irb1200Config, 1);
+                var stats = new BridgeStats();
+                var hub = new BridgeHub(stats);
+                var transport = new RecordingTransport();
+                var emitter = new BridgeEmitter(transport, stats, () => 0d);
+                var adapter = new SimulationBridgeAdapter(rig.Host, hub, emitter, robot, _ => { });
+                adapter.Wire();
+                IntegrationTestSupport.RunToFrame(rig.Host, 1d / 60d, 30);
+                adapter.Pump();
+
+                Assert.Greater(transport.Sent.Count, 0, "state.snapshot must be emitted.");
+                JObject envelope = JObject.Parse(transport.Sent[transport.Sent.Count - 1]);
+                Assert.AreEqual("state.snapshot", (string)envelope["type"]);
+                JToken perf = envelope["payload"]["perf"];
+                Assert.IsNotNull(perf, "state.snapshot.perf is required for performance sampling (#119).");
+                foreach (string key in new[]
+                {
+                    "stepMeanMs", "stepP95Ms", "stepP99Ms", "stepMaxMs",
+                    "frameMeanMs", "frameP95Ms", "frameP99Ms", "frameMaxMs",
+                    "stepSamples", "frameSamples",
+                })
+                {
+                    Assert.IsNotNull(perf[key], "perf." + key + " must be present.");
+                }
+                Assert.Greater((int)perf["stepSamples"], 0);
+                Assert.Greater((double)perf["stepMeanMs"], 0d);
+            }
+        }
+
+        [Test]
         public void P01_TelemetryExport_EmitsDecodableCsvChunks()
         {
             using (IntegrationTestSupport.Rig rig = IntegrationTestSupport.CreateRig())
