@@ -84,7 +84,10 @@ namespace RoboSim.App.Scenarios.PickAndPlace
             _attached = false;
             _workpiecePose = _workpiece.Pose;
             Context.SceneObjects?.SetPose(_workpiece.ObjectId, _workpiecePose);
-            Context.SceneObjects?.SetPairIgnored(RobotId, _workpiece.ObjectId, false);
+            // Stage D / #128: the workpiece is now a real collision object. Robot configs carry no
+            // gripper/TCP offset, so link colliders overlap the workpiece at the grasp and release
+            // waypoints; the manipulated piece stays an intentional-contact pair for the scenario.
+            Context.SceneObjects?.SetPairIgnored(RobotId, _workpiece.ObjectId, true);
             ApplyToolPayload();
         }
 
@@ -117,8 +120,9 @@ namespace RoboSim.App.Scenarios.PickAndPlace
             else if (_attached)
             {
                 _attached = false;
-                    ApplyToolPayload();
-                Context.SceneObjects?.SetPairIgnored(RobotId, _workpiece.ObjectId, false);
+                ApplyToolPayload();
+                // The pair stays exempt: the wrist is still inside the workpiece collider at the
+                // release waypoint and only clears it during the subsequent retreat motion.
             }
         }
 
@@ -140,7 +144,7 @@ namespace RoboSim.App.Scenarios.PickAndPlace
             _attached = false;
             _workpiecePose = _workpiece.Pose;
             Context.SceneObjects?.SetPose(_workpiece.ObjectId, _workpiecePose);
-            Context.SceneObjects?.SetPairIgnored(RobotId, _workpiece.ObjectId, false);
+            Context.SceneObjects?.SetPairIgnored(RobotId, _workpiece.ObjectId, true);
             ApplyToolPayload();
         }
 
@@ -163,7 +167,6 @@ namespace RoboSim.App.Scenarios.PickAndPlace
             if (_attached)
             {
                 _attached = false;
-                Context.SceneObjects?.SetPairIgnored(RobotId, _workpiece.ObjectId, false);
             }
             ApplyToolPayload();
         }

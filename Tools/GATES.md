@@ -23,6 +23,7 @@ node Tools/verify-gates.mjs
 | `addressables` | `node Tools/verify-addressables-build.mjs` | 每个根（`BuildTools/WebGL`、存在时的 `web/assets/WebGL`）：roots/bundles 经 HTTP 可达且 SHA-256 匹配，exit 0 |
 | `cli:build` | `dotnet build cli --nologo -v minimal` | 0 error，exit 0 |
 | `cli:doctor` | `dotnet run --project cli --no-build -- doctor` | exit 0 |
+| `cli:test` | `node Tools/test-cli.mjs` | 22 项全部 PASS（三工况 + 程序回放 + 确定性 + CSV 字段 + 错误码），exit 0 |
 
 脚本按顺序执行，遇首个失败即停并输出 `PASS/FAIL <gate> exit=<code>` 汇总；`--skip-*` 用于定位。它**不**运行 Unity 测试，也不声称覆盖它们。
 

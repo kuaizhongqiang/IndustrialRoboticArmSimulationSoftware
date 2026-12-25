@@ -95,6 +95,7 @@ namespace RoboSim.EditorTools
             {
                 BuildOne(target);
             }
+            RobotColliderExporter.ExportAll();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[M01] 机型 Prefab 构建完成");

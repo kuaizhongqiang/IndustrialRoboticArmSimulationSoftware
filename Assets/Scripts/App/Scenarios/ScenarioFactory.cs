@@ -2,6 +2,7 @@ using System;
 using RoboSim.App.Scenarios.Abstractions;
 using RoboSim.App.Scenarios.Palletizing;
 using RoboSim.App.Scenarios.PickAndPlace;
+using RoboSim.App.Scenarios.ProgramReplay;
 using RoboSim.App.Scenarios.Welding;
 
 namespace RoboSim.App.Scenarios
@@ -22,6 +23,8 @@ namespace RoboSim.App.Scenarios
                     return new WeldingScenario(config);
                 case "Palletizing":
                     return new PalletizingScenario(config);
+                case ProgramReplayScenario.Id:
+                    return new ProgramReplayScenario(config);
                 default:
                     throw new ArgumentOutOfRangeException(nameof(config),
                         $"Unknown scenario id '{config.ScenarioId}'.");

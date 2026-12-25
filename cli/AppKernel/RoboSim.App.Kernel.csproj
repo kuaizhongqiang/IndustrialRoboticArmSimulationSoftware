@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style wrapper for the engine-free simulation host slice of RoboSim.App:
+    SimulationHost, SimulationScheduler, TelemetryStepSink and FrameProfiler (Bootstrap).
+    The Unity-only bootstrap/manager files stay in the Unity RoboSim.App assembly.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>RoboSim.App</RootNamespace>
+    <AssemblyName>RoboSim.App.Kernel</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Description>Headless simulation host and phase scheduler (App/Bootstrap kernel slice) for the headless kernel CLI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/App/Bootstrap/SimulationHost.cs" />
+    <Compile Include="../../Assets/Scripts/App/Bootstrap/SimulationScheduler.cs" />
+    <Compile Include="../../Assets/Scripts/App/Bootstrap/TelemetryStepSink.cs" />
+    <Compile Include="../../Assets/Scripts/App/Bootstrap/FrameProfiler.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/RoboSim.Core.csproj" />
+    <ProjectReference Include="../Telemetry/RoboSim.Telemetry.csproj" />
+    <ProjectReference Include="../WorldAbstractions/RoboSim.World.Abstractions.csproj" />
+    <ProjectReference Include="../RobotAbstractions/RoboSim.Robot.Abstractions.csproj" />
+    <ProjectReference Include="../World/RoboSim.World.csproj" />
+    <ProjectReference Include="../AppScenarios/RoboSim.App.Scenarios.csproj" />
+  </ItemGroup>
+
+</Project>

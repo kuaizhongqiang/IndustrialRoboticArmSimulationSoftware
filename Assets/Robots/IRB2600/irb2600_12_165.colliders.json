@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "model_id": "ABB_IRB2600_12_165",
+  "source": "Assets/Robots/IRB2600/IRB2600.prefab (BoxCollider/CapsuleCollider from RobotPrefabBuilder.AddFittedCollider: mesh bounds + 3 mm expansion, converted to simulation link-local axes)",
+  "frame": "Link-local simulation axes (Z-up right-handed, meters): link 0 = base, 1..6 = J1..J6",
+  "generated_by": "RoboSim.EditorTools.RobotColliderExporter (Tools/Robots/Export Collider Geometry)",
+  "shapes": [
+    {
+      "link": 0,
+      "kind": "Box",
+      "center_m": [
+        -0.063128143548965454,
+        0.0,
+        0.11500000208616257
+      ],
+      "size_m": [
+        0.68171137571334839,
+        0.52053642272949219,
+        0.23600003123283386
+      ]
+    },
+    {
+      "link": 1,
+      "kind": "Box",
+      "center_m": [
+        0.033152833580970764,
+        0.065391682088375092,
+        -0.064000129699707031
+      ],
+      "size_m": [
+        0.49930566549301147,
+        0.4367842972278595,
+        0.46000024676322937
+      ]
+    },
+    {
+      "link": 2,
+      "kind": "Capsule",
+      "center_m": [
+        -8.9406967163085938E-08,
+        -0.16339913010597229,
+        0.33513855934143066
+      ],
+      "radius_m": 0.10293905436992645,
+      "height_m": 0.87572294473648071,
+      "axis": 2
+    },
+    {
+      "link": 3,
+      "kind": "Box",
+      "center_m": [
+        0.082884907722473145,
+        0.020332157611846924,
+        0.061478853225708008
+      ],
+      "size_m": [
+        0.450230211019516,
+        0.3466646671295166,
+        0.357086181640625
+      ]
+    },
+    {
+      "link": 4,
+      "kind": "Capsule",
+      "center_m": [
+        0.57926487922668457,
+        -0.0042423717677593231,
+        -3.5755336284637451E-05
+      ],
+      "radius_m": 0.0862429067492485,
+      "height_m": 0.58952957391738892,
+      "axis": 0
+    },
+    {
+      "link": 5,
+      "kind": "Box",
+      "center_m": [
+        -2.2053718566894531E-06,
+        0.0,
+        7.4505805969238281E-09
+      ],
+      "size_m": [
+        0.12060476094484329,
+        0.047000020742416382,
+        0.12059997767210007
+      ]
+    },
+    {
+      "link": 6,
+      "kind": "Box",
+      "center_m": [
+        -0.0169999822974205,
+        0.0,
+        7.4505805969238281E-09
+      ],
+      "size_m": [
+        0.039999980479478836,
+        0.068977668881416321,
+        0.068999961018562317
+      ]
+    }
+  ]
+}

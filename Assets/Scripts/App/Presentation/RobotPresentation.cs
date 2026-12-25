@@ -1,6 +1,7 @@
 using System;
 using RoboSim.App.Controllers;
 using RoboSim.Core;
+using RoboSim.Core.Diagnostics;
 using RoboSim.Core.Events;
 using RoboSim.Robot.Instance.Abstractions;
 using RoboSim.Robot.Kinematics;
@@ -8,6 +9,7 @@ using RoboSim.Robot.Kinematics.Abstractions;
 using RoboSim.Robot.Model.Unity;
 using RoboSim.World.Collision.Abstractions;
 using RoboSim.World.Simulation.Abstractions;
+using RoboSim.Unity;
 using UnityEngine;
 
 namespace RoboSim.App.Presentation
@@ -75,14 +77,25 @@ namespace RoboSim.App.Presentation
             _root = value.Root;
             _robotId = robot.RobotId;
 
-            Result<bool> registered = _collisionWorld.RegisterRobot(robot.RobotId, value.LinkColliders);
-            if (!registered.IsSuccess)
+            // Stage D / #128: both collision backends consume the same pure descriptor geometry
+            // extracted from the authored prefab colliders (exported offline to JSON for CLI).
+            System.Collections.Generic.List<RobotColliderDescriptor> descriptors =
+                ColliderGeometryExtractor.Extract(value.LinkColliders, out string geometryError);
+            if (descriptors == null)
             {
-                _log?.Log(LogSeverity.Warning, registered.ErrorCode, registered.Message);
+                _log?.Log(LogSeverity.Warning, ErrorCodes.M5NullReference, geometryError);
             }
             else
             {
-                _collisionRegistered = registered.Value;
+                Result<bool> registered = _collisionWorld.RegisterRobot(robot.RobotId, descriptors);
+                if (!registered.IsSuccess)
+                {
+                    _log?.Log(LogSeverity.Warning, registered.ErrorCode, registered.Message);
+                }
+                else
+                {
+                    _collisionRegistered = registered.Value;
+                }
             }
 
             Result<IKinematicsSolver> kinematics = KinematicsFactory.Create(robot.Model, null, null, _log);

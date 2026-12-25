@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style wrapper for the Unity assembly definition RoboSim.World.Abstractions
+    (Assets/Scripts/World/Abstractions/RoboSim.World.Abstractions.asmdef, noEngineReferences: true).
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>RoboSim.World</RootNamespace>
+    <AssemblyName>RoboSim.World.Abstractions</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Description>RoboSim.World.Abstractions compiled from Assets/Scripts/World/Abstractions for the headless kernel CLI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/World/Abstractions/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/RoboSim.Core.csproj" />
+    <ProjectReference Include="../RobotAbstractions/RoboSim.Robot.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -160,12 +160,11 @@ namespace RoboSim.Tests.EditMode.Integration
         {
             using (IntegrationTestSupport.Rig rig = IntegrationTestSupport.CreateRig())
             {
-                var created = new List<GameObject>();
                 try
                 {
                     if (realCollision)
                     {
-                        RegisterCollisionFixture(rig, 1, created);
+                        RegisterCollisionFixture(rig, 1);
                     }
 
                     AddInstance(rig, modelConfig, 1, frictionEnabled);
@@ -213,13 +212,6 @@ namespace RoboSim.Tests.EditMode.Integration
                     {
                         rig.World.UnregisterRobot(1);
                     }
-                    for (int index = 0; index < created.Count; index++)
-                    {
-                        if (created[index] != null)
-                        {
-                            UnityEngine.Object.DestroyImmediate(created[index]);
-                        }
-                    }
                 }
             }
         }
@@ -259,38 +251,27 @@ namespace RoboSim.Tests.EditMode.Integration
             rig.Registry.Register(instance);
         }
 
-        private static void RegisterCollisionFixture(
-            IntegrationTestSupport.Rig rig, int robotId, List<GameObject> created)
+        private static void RegisterCollisionFixture(IntegrationTestSupport.Rig rig, int robotId)
         {
-            var colliders = new Collider[6];
-            for (int link = 0; link < 6; link++)
+            var colliders = new RobotColliderDescriptor[6];
+            for (int link = 1; link <= 6; link++)
             {
-                var go = new GameObject("PerfLink" + (link + 1));
-                go.hideFlags = HideFlags.HideAndDontSave;
-                var box = go.AddComponent<BoxCollider>();
-                box.size = new Vector3(0.1f, 0.1f, 0.1f);
-                colliders[link] = box;
-                created.Add(go);
+                colliders[link - 1] = new RobotColliderDescriptor(
+                    link, CollisionShape.Box(new Double3(0.1d, 0.1d, 0.1d)));
             }
             Result<bool> registered = rig.World.RegisterRobot(robotId, colliders);
             Assert.That(registered.IsSuccess, Is.True, registered.ErrorCode + ": " + registered.Message);
 
             for (int index = 0; index < 8; index++)
             {
-                var go = new GameObject("PerfSceneBox" + index);
-                go.hideFlags = HideFlags.HideAndDontSave;
-                go.transform.position = new Vector3(4f + index * 0.6f, 2.5f, 1f);
-                var box = go.AddComponent<BoxCollider>();
-                box.size = new Vector3(0.4f, 0.4f, 0.4f);
-                created.Add(go);
                 CorePose pose = new CorePose(
-                    SimulationCoordinateMapper.ToSimulationPosition(go.transform.position),
+                    new Double3(4d + index * 0.6d, -1d, 2.5d),
                     QuaternionD.Identity);
                 rig.World.RegisterSceneObject(new SceneObjectDescriptor(
                     "perf_box_" + index.ToString(CultureInfo.InvariantCulture),
                     "perf_box_" + index.ToString(CultureInfo.InvariantCulture),
                     SceneObjectCategory.Table,
-                    box,
+                    CollisionShape.Box(new Double3(0.4d, 0.4d, 0.4d)),
                     CollisionLayers.Table,
                     pose,
                     isStatic: true,

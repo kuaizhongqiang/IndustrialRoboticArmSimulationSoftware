@@ -83,7 +83,9 @@ namespace RoboSim.App.Scenarios.Palletizing
             {
                 _boxPoses.Add(_boxes[index].Pose);
                 Context.SceneObjects?.SetPose(_boxes[index].ObjectId, _boxes[index].Pose);
-                Context.SceneObjects?.SetPairIgnored(RobotId, _boxes[index].ObjectId, false);
+                // Stage D / #128: handled boxes are intentional-contact pairs (zero tool offset
+                // makes the wrist overlap the box at grasp/release waypoints).
+                Context.SceneObjects?.SetPairIgnored(RobotId, _boxes[index].ObjectId, true);
             }
             ApplyToolPayload();
         }
@@ -147,7 +149,8 @@ namespace RoboSim.App.Scenarios.Palletizing
             if (_activeBox != null)
             {
                 _boxPoses[PlacedCount] = _activePose;
-                Context.SceneObjects?.SetPairIgnored(RobotId, _activeBox.ObjectId, false);
+                // Pair remains exempt until the scenario clears: the wrist is still inside the
+                // released box collider and only separates during the retreat motion.
                 double error = _activeBox.TargetPose.HasValue
                     ? (_activePose.Position - _activeBox.TargetPose.Value.Position).Length
                     : 0d;
@@ -188,7 +191,6 @@ namespace RoboSim.App.Scenarios.Palletizing
             if (_attached && _activeBox != null)
             {
                 _attached = false;
-                Context.SceneObjects?.SetPairIgnored(RobotId, _activeBox.ObjectId, false);
             }
             ApplyToolPayload();
         }

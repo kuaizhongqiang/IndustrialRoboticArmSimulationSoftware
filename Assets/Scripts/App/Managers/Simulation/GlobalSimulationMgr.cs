@@ -282,11 +282,12 @@ namespace RoboSim.App.Managers.Simulation
         private (double cycleTime, int cycleId) ProvideCycleTiming(int robotId)
         {
             IScenario scenario = Host?.Scheduler.Scenario;
-            if (scenario == null || scenario.Status != ScenarioStatus.Running)
+            if (scenario == null)
             {
                 return (0d, 0);
             }
 
+            // Metrics stay observable after completion so the final sample carries cycle time/id.
             ScenarioMetrics metrics = scenario.Metrics;
             return (metrics.LastCycleTime, metrics.CycleCount);
         }

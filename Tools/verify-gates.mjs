@@ -13,6 +13,7 @@
  *   - addressables : node Tools/verify-addressables-build.mjs
  *   - cli:build    : dotnet build cli
  *   - cli:doctor   : dotnet run --project cli -- doctor
+ *   - cli:test     : node Tools/test-cli.mjs (three scenarios + program replay + determinism)
  *
  * Unity gates (EditMode / PlayMode full runs) need the editor and are listed in Tools/GATES.md.
  * The real-browser WebGL main-path e2e is opt-in (needs Playwright + Chromium/Edge) and documented
@@ -79,6 +80,7 @@ if (!skip.has('--skip-addressables')) {
 if (!skip.has('--skip-cli')) {
   gates.push(['cli:build', 'dotnet', ['build', 'cli', '--nologo', '-v', 'minimal'], repoRoot]);
   gates.push(['cli:doctor', 'dotnet', ['run', '--project', 'cli', '--no-build', '--', 'doctor'], repoRoot]);
+  gates.push(['cli:test', node, ['Tools/test-cli.mjs'], repoRoot]);
 }
 
 for (const [id, command, args, cwd] of gates) {

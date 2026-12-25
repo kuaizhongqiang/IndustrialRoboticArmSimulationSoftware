@@ -226,7 +226,7 @@ namespace RoboSim.Tests.EditMode.Integration
             public IReadOnlyList<SceneObjectDescriptor> SceneObjects { get; } = Array.Empty<SceneObjectDescriptor>();
             public void RegisterSceneObject(SceneObjectDescriptor descriptor) { }
             public void UnregisterSceneObject(string objectId) { }
-            public Result<bool> RegisterRobot(int robotId, IReadOnlyList<UnityEngine.Collider> linkColliders) =>
+            public Result<bool> RegisterRobot(int robotId, IReadOnlyList<RobotColliderDescriptor> linkColliders) =>
                 Result<bool>.Ok(true);
             public void UnregisterRobot(int robotId) { }
             public void SetLayerMatrix(CollisionLayerMatrix matrix) { }
