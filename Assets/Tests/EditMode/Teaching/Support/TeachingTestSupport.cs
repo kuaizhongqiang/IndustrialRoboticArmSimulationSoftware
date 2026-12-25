@@ -67,7 +67,7 @@ namespace RoboSim.Tests.EditMode.Teaching.Support
             public long Revision => 0L;
 
             /// <inheritdoc/>
-            public Result<bool> RegisterRobot(int robotId, IReadOnlyList<UnityEngine.Collider> linkColliders) =>
+            public Result<bool> RegisterRobot(int robotId, IReadOnlyList<RobotColliderDescriptor> linkColliders) =>
                 Result<bool>.Ok(true);
 
             /// <inheritdoc/>

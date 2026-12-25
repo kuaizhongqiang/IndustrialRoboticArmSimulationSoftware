@@ -87,8 +87,10 @@ namespace RoboSim.Cli.Commands
                     },
                     ["collisionQuery"] = new JsonObject
                     {
-                        ["enabled"] = false,
-                        ["notice"] = SimCommand.CollisionQueryNotice,
+                        ["enabled"] = true,
+                        ["backend"] = "RoboSim.World.Collision.CpuCollisionWorld（纯数学 CPU，场景模式）",
+                        ["notice"] = SimCommand.CpuCollisionNotice,
+                        ["legacySyntheticMode"] = false,
                     },
                 },
                 ["data"] = new JsonObject
@@ -116,7 +118,7 @@ namespace RoboSim.Cli.Commands
                 },
                 ["limitations"] = new JsonArray
                 {
-                    "sim replay / report 本期未实现（M12 §2 词表保留，调用返回 exit 1）；sim run 已可用。",
+                    "sim replay / report 本期未实现（M12 §2 词表保留，调用返回 exit 1）；sim run 已可用（--scenario 真实工况）。",
                     SimCommand.CollisionQueryNotice,
                     "Prefab 与配置一致性（ERR-M1-007）需要 Unity 资产，CLI 不校验。",
                     "模型校验报错为首次失败（RobotModelLoader 遇错即返回），不再逐项收集全部 finding。",
@@ -173,7 +175,7 @@ namespace RoboSim.Cli.Commands
             output.Human("  运动学      AnalyticKinematicsSolver（FK / 解析 IK 可用）");
             output.Human("  动力学      InverseDynamicsSolver（RNEA）");
             output.Human("  遥测导出    CsvExporter（30 列，与引擎同格式）");
-            output.Human("  碰撞查询    未启用 — " + SimCommand.CollisionQueryNotice);
+            output.Human("  碰撞查询    已启用（纯数学 CPU 后端，场景模式；--model 合成模式除外）");
 
             JsonObject data = (JsonObject)report["data"]!;
             output.Section("数据目录");

@@ -16,10 +16,11 @@
     <FileVersion>0.1.0.0</FileVersion>
     <Description>RoboSim kernel CLI and local control-channel server (M12).</Description>
     <!--
-      Core/ and Telemetry/ are nested wrapper projects with their own obj/bin output.
-      The default glob would otherwise swallow their generated AssemblyInfo.cs files.
+      Core/ and the other engine-independent wrapper projects are nested projects with
+      their own obj/bin output. The default glob would otherwise swallow their generated
+      AssemblyInfo.cs files.
     -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Core/**;Telemetry/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Core/**;Telemetry/**;WorldAbstractions/**;World/**;RobotAbstractions/**;Robot/**;AppScenarios/**;AppKernel/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,13 +30,21 @@
 
   <ItemGroup>
     <!--
-      Kernel CLI references the engine-independent assemblies only (M12 §2): both are compiled
-      with noEngineReferences: true in Unity and carry no UnityEngine dependency.
-      RoboSim.Core brings Newtonsoft.Json transitively (RobotModelLoader), which is exactly the
-      package the Unity project uses, so parsing behaves identically on both sides.
+      Kernel CLI references the engine-independent assemblies only (M12 §2): all are compiled
+      with noEngineReferences: true in Unity and carry no UnityEngine dependency. They compile
+      the same Unity source files (no copies): Core, Telemetry, World/Robot + abstractions and
+      the pure scenario/host slices of App (stage D / #128). RoboSim.Core brings
+      Newtonsoft.Json transitively (RobotModelLoader), which is exactly the package the Unity
+      project uses, so parsing behaves identically on both sides.
     -->
     <ProjectReference Include="Core/RoboSim.Core.csproj" />
     <ProjectReference Include="Telemetry/RoboSim.Telemetry.csproj" />
+    <ProjectReference Include="WorldAbstractions/RoboSim.World.Abstractions.csproj" />
+    <ProjectReference Include="World/RoboSim.World.csproj" />
+    <ProjectReference Include="RobotAbstractions/RoboSim.Robot.Abstractions.csproj" />
+    <ProjectReference Include="Robot/RoboSim.Robot.csproj" />
+    <ProjectReference Include="AppScenarios/RoboSim.App.Scenarios.csproj" />
+    <ProjectReference Include="AppKernel/RoboSim.App.Kernel.csproj" />
   </ItemGroup>
 
 </Project>

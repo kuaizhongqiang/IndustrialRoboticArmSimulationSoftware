@@ -30,7 +30,7 @@ namespace RoboSim.Tests.EditMode.Collision
         public void QueryRobot_Overlap_ReportsContactWithLinkAndObjectId()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject box = NewBox("table_1", CollisionLayers.Table, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
             RegisterBox(world, "table_1", box, CollisionLayers.Table);
@@ -56,7 +56,7 @@ namespace RoboSim.Tests.EditMode.Collision
         public void QueryRobot_GapAboveThreshold_ReportsNoCollision()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject box = NewBox("table_1", CollisionLayers.Table, new Vector3(0.2f, 0f, 0f),
                 new Vector3(0.1f, 0.1f, 0.1f));
@@ -74,7 +74,7 @@ namespace RoboSim.Tests.EditMode.Collision
             CollisionLayerMatrix matrix = CollisionLayerMatrix.CreateDefault();
             matrix.Set(CollisionLayers.Robot1, CollisionLayers.Table, false);
             CollisionWorld world = NewWorld(matrix: matrix);
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject box = NewBox("table_1", CollisionLayers.Table, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
             RegisterBox(world, "table_1", box, CollisionLayers.Table);
@@ -88,7 +88,7 @@ namespace RoboSim.Tests.EditMode.Collision
         public void SetPairIgnored_SuppressesAndRestoresContact()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject box = NewBox("workpiece_1", CollisionLayers.Workpiece, Vector3.zero,
                 new Vector3(0.1f, 0.1f, 0.1f));
@@ -105,7 +105,7 @@ namespace RoboSim.Tests.EditMode.Collision
         public void QueryRobot_RepeatedQueries_KeepStableContactOrder()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject boxB = NewBox("table_b", CollisionLayers.Table, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
             GameObject boxA = NewBox("table_a", CollisionLayers.Table, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f));
@@ -127,33 +127,29 @@ namespace RoboSim.Tests.EditMode.Collision
         }
 
         [Test]
-        public void QueryRobot_DoesNotMoveSourceRenderColliders()
+        public void QueryRobot_DoesNotMoveSceneObjectsOrRenderRoot()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out GameObject root);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out GameObject root);
+            root.transform.position = new Vector3(3f, 2f, 1f);
             RegisterRobot(world, 1, colliders);
-
-            var before = new Vector3[colliders.Length];
-            for (int index = 0; index < colliders.Length; index++)
-            {
-                before[index] = colliders[index].transform.position;
-            }
+            GameObject box = NewBox("table_1", CollisionLayers.Table, new Vector3(5f, 5f, 5f),
+                new Vector3(0.1f, 0.1f, 0.1f));
+            SceneObjectDescriptor registered = RegisterBox(world, "table_1", box, CollisionLayers.Table);
 
             world.QueryRobot(1, LinkPosesAt(Vector3.zero));
             world.QueryRobot(1, LinkPosesAt(new[] { 1, 3 }, new[] { Vector3.zero, Vector3.zero }));
 
-            for (int index = 0; index < colliders.Length; index++)
-            {
-                Assert.That(colliders[index].transform.position, Is.EqualTo(before[index]));
-            }
-            Assert.That(root.transform.position, Is.EqualTo(Vector3.zero));
+            Assert.That(root.transform.position, Is.EqualTo(new Vector3(3f, 2f, 1f)));
+            Assert.That(box.transform.position, Is.EqualTo(new Vector3(5f, 5f, 5f)));
+            Assert.That(world.SceneObjects[0].Pose.Position.X, Is.EqualTo(registered.Pose.Position.X));
         }
 
         [Test]
         public void QuerySelfCollision_AdjacentIgnored_NonAdjacentReported()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
 
             CollisionQueryResult adjacent = world.QuerySelfCollision(1,
@@ -173,17 +169,17 @@ namespace RoboSim.Tests.EditMode.Collision
             CollisionWorld world = NewWorld();
             for (int robotId = 1; robotId <= 4; robotId++)
             {
-                Collider[] colliders = NewSyntheticRobot(out _);
+                RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
                 RegisterRobot(world, robotId, colliders);
             }
 
-            Collider[] fifth = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] fifth = NewSyntheticRobot(out _);
             var rejected = world.RegisterRobot(5, fifth);
             Assert.That(rejected.IsSuccess, Is.False);
             Assert.That(rejected.ErrorCode, Is.EqualTo(ErrorCodes.M5LayerExhausted));
 
             world.UnregisterRobot(1);
-            Collider[] sixth = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] sixth = NewSyntheticRobot(out _);
             var accepted = world.RegisterRobot(6, sixth);
             Assert.That(accepted.IsSuccess, Is.True, accepted.Message);
             world.UnregisterRobot(6);
@@ -202,7 +198,7 @@ namespace RoboSim.Tests.EditMode.Collision
         public void QueryRobot_NormalPointsFromOtherTowardRobot()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject box = NewBox("table_1", CollisionLayers.Table, new Vector3(0.04f, 0f, 0f),
                 new Vector3(0.1f, 0.1f, 0.1f));

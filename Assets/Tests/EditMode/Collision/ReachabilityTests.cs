@@ -20,7 +20,7 @@ namespace RoboSim.Tests.EditMode.Collision
         {
             (IRobotModel model, IKinematicsSolver solver, RobotSpawn spawn) = LoadIrb1200();
             CollisionWorld world = NewWorld();
-            RegisterRobot(world, 1, spawn.LinkColliders);
+            RegisterRobot(world, 1, ExtractColliders(spawn));
 
             var joints = new JointVector(0.2, 0.3, -0.4, 0.5, 0.7, 0.6);
             CorePose target = solver.ForwardTcp(joints);
@@ -38,7 +38,7 @@ namespace RoboSim.Tests.EditMode.Collision
         {
             (IRobotModel model, IKinematicsSolver solver, RobotSpawn spawn) = LoadIrb1200();
             CollisionWorld world = NewWorld();
-            RegisterRobot(world, 1, spawn.LinkColliders);
+            RegisterRobot(world, 1, ExtractColliders(spawn));
 
             var joints = new JointVector(0.2, 0.3, -0.4, 0.5, 0.7, 0.6);
             CorePose target = solver.ForwardTcp(joints);
@@ -60,7 +60,7 @@ namespace RoboSim.Tests.EditMode.Collision
         {
             (IRobotModel model, IKinematicsSolver solver, RobotSpawn spawn) = LoadIrb1200();
             CollisionWorld world = NewWorld();
-            RegisterRobot(world, 1, spawn.LinkColliders);
+            RegisterRobot(world, 1, ExtractColliders(spawn));
 
             var joints = new JointVector(0.2, 0.3, -0.4, 0.5, 0.7, 0.6);
             CorePose reachable = solver.ForwardTcp(joints);
@@ -102,7 +102,7 @@ namespace RoboSim.Tests.EditMode.Collision
         {
             (IRobotModel model, IKinematicsSolver solver, RobotSpawn spawn) = LoadIrb1200();
             CollisionWorld world = NewWorld();
-            RegisterRobot(world, 1, spawn.LinkColliders);
+            RegisterRobot(world, 1, ExtractColliders(spawn));
 
             var joints = new JointVector(0.2, 0.3, -0.4, 0.5, 0.7, 0.6);
             var linkPoses = new CorePose[6];

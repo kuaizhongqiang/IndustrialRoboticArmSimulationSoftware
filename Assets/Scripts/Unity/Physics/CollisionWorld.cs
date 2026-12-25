@@ -131,6 +131,8 @@ namespace RoboSim.World.Collision
         private readonly ReadOnlyCollection<SceneObjectDescriptor> _sceneView;
         private readonly Dictionary<string, int> _sceneIndexById = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<Collider, string> _sceneColliders = new Dictionary<Collider, string>();
+        private readonly List<GameObject> _sceneProxyRoots = new List<GameObject>();
+        private readonly List<Collider> _sceneProxyColliders = new List<Collider>();
         private readonly Dictionary<int, HashSet<string>> _ignoredPairs = new Dictionary<int, HashSet<string>>();
         private readonly HashSet<int> _unregisteredWarned = new HashSet<int>();
         private long _revision;
@@ -156,10 +158,16 @@ namespace RoboSim.World.Collision
         /// <inheritdoc/>
         public void RegisterSceneObject(SceneObjectDescriptor descriptor)
         {
-            if (string.IsNullOrEmpty(descriptor.ObjectId) || descriptor.Collider == null)
+            if (string.IsNullOrEmpty(descriptor.ObjectId))
             {
                 _log?.Log(LogSeverity.Warning, ErrorCodes.M5NullReference,
-                    "Scene object requires a non-empty id and a collider.");
+                    "Scene object requires a non-empty id.");
+                return;
+            }
+            if (!descriptor.Shape.Validate(out string shapeError))
+            {
+                _log?.Log(LogSeverity.Warning, ErrorCodes.M5NullReference,
+                    $"Scene object '{descriptor.ObjectId}' has an invalid shape: {shapeError}");
                 return;
             }
             if (descriptor.Layer < 0 || descriptor.Layer >= CollisionLayerMatrix.LayerCount)
@@ -175,10 +183,12 @@ namespace RoboSim.World.Collision
                 return;
             }
 
-            descriptor.Collider.gameObject.layer = descriptor.Layer;
+            GameObject root = CreateSceneProxy(descriptor, out Collider collider);
             _sceneObjects.Add(descriptor);
+            _sceneProxyRoots.Add(root);
+            _sceneProxyColliders.Add(collider);
             _sceneIndexById.Add(descriptor.ObjectId, _sceneObjects.Count - 1);
-            _sceneColliders[descriptor.Collider] = descriptor.ObjectId;
+            _sceneColliders[collider] = descriptor.ObjectId;
             _revision++;
         }
 
@@ -190,15 +200,18 @@ namespace RoboSim.World.Collision
                 return;
             }
 
-            SceneObjectDescriptor descriptor = _sceneObjects[index];
-            _sceneColliders.Remove(descriptor.Collider);
+            Collider collider = _sceneProxyColliders[index];
+            _sceneColliders.Remove(collider);
+            DestroyObject(_sceneProxyRoots[index]);
+            _sceneProxyRoots.RemoveAt(index);
+            _sceneProxyColliders.RemoveAt(index);
             _sceneObjects.RemoveAt(index);
             RebuildSceneIndex();
             _revision++;
         }
 
         /// <inheritdoc/>
-        public Result<bool> RegisterRobot(int robotId, IReadOnlyList<Collider> linkColliders)
+        public Result<bool> RegisterRobot(int robotId, IReadOnlyList<RobotColliderDescriptor> linkColliders)
         {
             if (robotId <= 0)
             {
@@ -524,12 +537,10 @@ namespace RoboSim.World.Collision
                 return;
             }
 
-            SceneObjectDescriptor descriptor = _sceneObjects[index];
+            Collider collider = _sceneProxyColliders[index];
             UnityEngine.Pose pose = SimulationCoordinateMapper.ToUnityPose(worldPose);
-            descriptor.Collider.transform.SetPositionAndRotation(pose.position, pose.rotation);
-            _sceneObjects[index] = new SceneObjectDescriptor(
-                descriptor.ObjectId, descriptor.DisplayName, descriptor.Category,
-                descriptor.Collider, descriptor.Layer, worldPose, descriptor.IsStatic, descriptor.Mass);
+            collider.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            _sceneObjects[index] = _sceneObjects[index].WithPose(worldPose);
             _revision++;
         }
 
@@ -540,7 +551,7 @@ namespace RoboSim.World.Collision
             {
                 return;
             }
-            _sceneObjects[index].Collider.enabled = enabled;
+            _sceneProxyColliders[index].enabled = enabled;
             _revision++;
         }
 
@@ -569,7 +580,7 @@ namespace RoboSim.World.Collision
             _revision++;
         }
 
-        private void BuildProxies(RobotProxy proxy, IReadOnlyList<Collider> sourceColliders)
+        private void BuildProxies(RobotProxy proxy, IReadOnlyList<RobotColliderDescriptor> descriptors)
         {
             for (int link = 1; link <= 6; link++)
             {
@@ -585,106 +596,110 @@ namespace RoboSim.World.Collision
                 };
             }
 
-            foreach (Collider source in sourceColliders)
+            for (int index = 0; index < descriptors.Count; index++)
             {
-                if (source == null || !source.enabled)
+                RobotColliderDescriptor descriptor = descriptors[index];
+                if (!descriptor.Shape.Validate(out string shapeError))
                 {
-                    continue;
-                }
-                if (source is MeshCollider)
-                {
-                    throw new ArgumentException("MeshCollider is not allowed for robot links (AR-06).");
+                    throw new ArgumentException(
+                        $"Robot {proxy.RobotId} link {descriptor.LinkIndex}: " + shapeError);
                 }
 
-                if (TryFindLinkIndex(source.transform, out int linkIndex))
+                if (descriptor.LinkIndex == 0)
                 {
-                    Transform frame = FindJointFrame(source.transform, linkIndex);
-                    LinkProxy link = proxy.Links[linkIndex - 1];
-                    ShapeProxy shape = CreateShapeProxy(source, link.Root.transform, proxy.Layer, frame);
-                    link.Shapes.Add(shape);
-                    _robotColliders[shape.Collider] = new ColliderOwner(proxy.RobotId, link.Name);
+                    ShapeProxy baseShape = CreateShapeProxy(
+                        descriptor.Shape, proxy.Root.transform, proxy.Layer, "base_" + index);
+                    proxy.BaseShapes.Add(baseShape);
+                    _robotColliders[baseShape.Collider] = new ColliderOwner(proxy.RobotId, "base");
                 }
                 else
                 {
-                    ShapeProxy shape = CreateBaseProxy(source, proxy.Root.transform, proxy.Layer);
-                    proxy.BaseShapes.Add(shape);
-                    _robotColliders[shape.Collider] = new ColliderOwner(proxy.RobotId, "base");
+                    LinkProxy link = proxy.Links[descriptor.LinkIndex - 1];
+                    ShapeProxy shape = CreateShapeProxy(
+                        descriptor.Shape, link.Root.transform, proxy.Layer, link.Name + "_" + index);
+                    link.Shapes.Add(shape);
+                    _robotColliders[shape.Collider] = new ColliderOwner(proxy.RobotId, link.Name);
                 }
             }
         }
 
         private static ShapeProxy CreateShapeProxy(
-            Collider source, Transform parent, int layer, Transform linkFrame)
+            CollisionShape shape, Transform parent, int layer, string name)
         {
-            var shapeObject = new GameObject(source.gameObject.name + "_proxy");
+            var shapeObject = new GameObject(name + "_proxy");
             shapeObject.hideFlags = HideFlags.HideAndDontSave;
             shapeObject.layer = layer;
             shapeObject.transform.SetParent(parent, false);
-            shapeObject.transform.localPosition = linkFrame.InverseTransformPoint(source.transform.position);
-            shapeObject.transform.localRotation = Quaternion.Inverse(linkFrame.rotation) * source.transform.rotation;
-            shapeObject.transform.localScale = source.transform.lossyScale;
+            shapeObject.transform.localPosition = Vector3.zero;
+            shapeObject.transform.localRotation = Quaternion.identity;
+            shapeObject.transform.localScale = Vector3.one;
 
-            Collider collider = CopyCollider(source, shapeObject);
-            if (collider == null)
-            {
-                DestroyObject(shapeObject);
-                throw new ArgumentException("Unsupported robot collider type: " + source.GetType().Name);
-            }
+            Collider collider = AttachShapeCollider(shapeObject, shape);
             collider.isTrigger = false;
             return new ShapeProxy { Collider = collider };
         }
 
-        private static ShapeProxy CreateBaseProxy(Collider source, Transform parent, int layer)
+        private static GameObject CreateSceneProxy(SceneObjectDescriptor descriptor, out Collider collider)
         {
-            var shapeObject = new GameObject(source.gameObject.name + "_base_proxy");
-            shapeObject.hideFlags = HideFlags.HideAndDontSave;
-            shapeObject.layer = layer;
-            shapeObject.transform.SetParent(parent, false);
-            shapeObject.transform.position = source.transform.position;
-            shapeObject.transform.rotation = source.transform.rotation;
-            shapeObject.transform.localScale = source.transform.lossyScale;
-
-            Collider collider = CopyCollider(source, shapeObject);
-            if (collider == null)
+            var root = new GameObject("SceneProxy_" + descriptor.ObjectId);
+            root.hideFlags = HideFlags.HideAndDontSave;
+            root.layer = descriptor.Layer;
+            // Scene objects can be registered after 0_Setup unloads (scenario switch in Play Mode).
+            if (Application.isPlaying)
             {
-                DestroyObject(shapeObject);
-                throw new ArgumentException("Unsupported robot collider type: " + source.GetType().Name);
+                Object.DontDestroyOnLoad(root);
             }
+
+            UnityEngine.Pose pose = SimulationCoordinateMapper.ToUnityPose(descriptor.Pose);
+            root.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            collider = AttachShapeCollider(root, descriptor.Shape);
             collider.isTrigger = false;
-            return new ShapeProxy { Collider = collider };
+            return root;
         }
 
-        private static Collider CopyCollider(Collider source, GameObject target)
+        private static Collider AttachShapeCollider(GameObject host, CollisionShape shape)
         {
-            switch (source)
+            switch (shape.Kind)
             {
-                case BoxCollider box:
+                case CollisionShapeKind.Box:
                 {
-                    var copy = target.AddComponent<BoxCollider>();
-                    copy.center = box.center;
-                    copy.size = box.size;
-                    return copy;
+                    var box = host.AddComponent<BoxCollider>();
+                    box.center = ToUnityLocal(shape.Center);
+                    box.size = new Vector3((float)shape.Size.X, (float)shape.Size.Z, (float)shape.Size.Y);
+                    return box;
                 }
-                case CapsuleCollider capsule:
+                case CollisionShapeKind.Capsule:
                 {
-                    var copy = target.AddComponent<CapsuleCollider>();
-                    copy.center = capsule.center;
-                    copy.radius = capsule.radius;
-                    copy.height = capsule.height;
-                    copy.direction = capsule.direction;
-                    return copy;
+                    var capsule = host.AddComponent<CapsuleCollider>();
+                    capsule.center = ToUnityLocal(shape.Center);
+                    capsule.radius = (float)shape.Radius;
+                    capsule.height = (float)shape.Height;
+                    capsule.direction = ToUnityAxis(shape.Axis);
+                    return capsule;
                 }
-                case SphereCollider sphere:
+                case CollisionShapeKind.Sphere:
                 {
-                    var copy = target.AddComponent<SphereCollider>();
-                    copy.center = sphere.center;
-                    copy.radius = sphere.radius;
-                    return copy;
+                    var sphere = host.AddComponent<SphereCollider>();
+                    sphere.center = ToUnityLocal(shape.Center);
+                    sphere.radius = (float)shape.Radius;
+                    return sphere;
                 }
                 default:
-                    return null;
+                    throw new ArgumentException("Unsupported collision shape kind: " + shape.Kind);
             }
         }
+
+        /// <summary>Simulation-local vector (Z-up) to Unity-local vector (Y-up): (x, y, z) -> (x, z, -y).</summary>
+        private static Vector3 ToUnityLocal(Double3 value) =>
+            new Vector3((float)value.X, (float)value.Z, (float)-value.Y);
+
+        /// <summary>Simulation local axis index (X/Y/Z) to Unity capsule direction index.</summary>
+        private static int ToUnityAxis(int simulationAxis) => simulationAxis switch
+        {
+            0 => 0,
+            1 => 2,
+            _ => 1,
+        };
 
         private static int Overlap(Collider collider, Collider[] buffer, int mask)
         {
@@ -823,47 +838,6 @@ namespace RoboSim.World.Collision
             {
                 _robotColliders.Remove(shape.Collider);
             }
-        }
-
-        private static bool TryFindLinkIndex(Transform transform, out int linkIndex)
-        {
-            for (Transform current = transform; current != null; current = current.parent)
-            {
-                string name = current.name;
-                if (name.StartsWith("link", StringComparison.Ordinal) &&
-                    int.TryParse(name.Substring(4), out linkIndex) && linkIndex >= 1 && linkIndex <= 6)
-                {
-                    return true;
-                }
-                if (name.StartsWith("J", StringComparison.Ordinal) &&
-                    int.TryParse(name.Substring(1), out linkIndex) && linkIndex >= 1 && linkIndex <= 6)
-                {
-                    return true;
-                }
-            }
-            linkIndex = 0;
-            return false;
-        }
-
-        private static Transform FindJointFrame(Transform transform, int linkIndex)
-        {
-            string expected = "J" + linkIndex;
-            for (Transform current = transform; current != null; current = current.parent)
-            {
-                if (current.name == expected)
-                {
-                    return current;
-                }
-            }
-            string linkName = "link" + linkIndex;
-            for (Transform current = transform; current != null; current = current.parent)
-            {
-                if (current.name == linkName)
-                {
-                    return current;
-                }
-            }
-            return transform;
         }
 
         private static void Sort(ContactRecord[] records, int count)

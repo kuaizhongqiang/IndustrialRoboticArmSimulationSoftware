@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json.Nodes;
 using RoboSim.Cli.Infrastructure;
+using RoboSim.Cli.Simulation;
 using RoboSim.Cli.Validation;
 using RoboSim.Core;
 using RoboSim.Core.Diagnostics;
@@ -45,9 +46,16 @@ namespace RoboSim.Cli.Commands
         /// <summary>Frequency of the built-in joint trajectory, hertz.</summary>
         public const double TrajectoryFrequencyHz = 0.25d;
 
-        /// <summary>Stated in every run and in <c>doctor</c> (M12 §2 rule 4).</summary>
+        /// <summary>
+        /// Stated in the legacy synthetic <c>--model</c> mode and in <c>doctor</c> (M12 §2 rule 4).
+        /// The scenario mode runs the pure CPU collision backend and does not use this notice.
+        /// </summary>
         public const string CollisionQueryNotice =
-            "CLI 未启用碰撞查询，与引擎结论可能存在差异（M12 §2：Core 用解析几何，引擎用 Unity Collider）。";
+            "sim run --model 合成轨迹模式未启用碰撞查询；真实工况请使用 --scenario（纯数学 CPU 碰撞后端）。";
+
+        /// <summary>Notice used by doctor and scenario runs when the CPU collision backend is active.</summary>
+        public const string CpuCollisionNotice =
+            "已启用纯数学 CPU 碰撞后端：与引擎共用同一套碰撞形状描述与层矩阵，跨运行时数值按 |Δ| ≤ 1e-9 容差口径比对（#120）。";
 
         /// <summary>Runs <c>sim &lt;sub&gt;</c>.</summary>
         public static int Run(IReadOnlyList<string> positionals, CliArgs args, CliOutput output)
@@ -75,10 +83,32 @@ namespace RoboSim.Cli.Commands
 
         private static int RunSim(CliArgs args, CliOutput output)
         {
+            bool hasScenario = args.Has("--scenario");
+            bool hasModel = args.Has("--model");
+            bool hasProgram = args.Has("--program");
+            if (hasScenario && (hasModel || hasProgram))
+            {
+                output.Error("ERR-M12-026", "sim run 的 --scenario 不能与 --model / --program 同时使用。");
+                return CliExitCode.Argument;
+            }
+            if (hasScenario)
+            {
+                return RunScenario(args, output);
+            }
+            if (hasModel && hasProgram)
+            {
+                return RunProgramReplay(args, output);
+            }
+            if (hasProgram)
+            {
+                output.Error("ERR-M12-026", "--program 需要同时指定 --model <机型配置路径>（程序回放模式）。");
+                return CliExitCode.Argument;
+            }
+
             string? requestedModel = args.Get("--model");
             if (string.IsNullOrWhiteSpace(requestedModel))
             {
-                output.Error("ERR-M12-023", "sim run 需要 --model <机型配置路径>。");
+                output.Error("ERR-M12-023", "sim run 需要 --scenario <id|path> 或 --model <机型配置路径>。");
                 return CliExitCode.Argument;
             }
 
@@ -251,6 +281,261 @@ namespace RoboSim.Cli.Commands
                 maxAbsTorque, jointNames[maxAbsTorqueJoint], finalTcp);
 
             return CliExitCode.Success;
+        }
+
+        private static int RunScenario(CliArgs args, CliOutput output)
+        {
+            string? rawScenario = args.Get("--scenario");
+            if (string.IsNullOrWhiteSpace(rawScenario))
+            {
+                output.Error("ERR-M12-026", "--scenario 需要 <工况 id 或 scenario.json 路径>。");
+                return CliExitCode.Argument;
+            }
+
+            if (!TryReadMaxSimulationSeconds(args, output, out double? maxSimulationSeconds))
+            {
+                return CliExitCode.Argument;
+            }
+
+            string scenarioPath = ResolveScenarioPath(rawScenario);
+            if (!File.Exists(scenarioPath))
+            {
+                output.Error("ERR-M12-026",
+                    "找不到工况配置：'" + rawScenario + "'（已尝试 " + scenarioPath + "）。");
+                return CliExitCode.Argument;
+            }
+
+            output.Event("sim.start",
+                ("mode", CliOutput.Val("scenario")),
+                ("scenario", CliOutput.Val(scenarioPath)),
+                ("maxSimulationSeconds", CliOutput.Val(maxSimulationSeconds)));
+
+            HeadlessSimulationOutcome outcome =
+                HeadlessSimulationRunner.RunScenario(scenarioPath, maxSimulationSeconds);
+            return FinishScenarioOutcome(args, output, outcome);
+        }
+
+        private static int RunProgramReplay(CliArgs args, CliOutput output)
+        {
+            string? rawModel = args.Get("--model");
+            string? rawProgram = args.Get("--program");
+            if (string.IsNullOrWhiteSpace(rawModel) || string.IsNullOrWhiteSpace(rawProgram))
+            {
+                output.Error("ERR-M12-026", "程序回放模式需要 --model <机型配置路径> 与 --program <程序路径>。");
+                return CliExitCode.Argument;
+            }
+            if (!TryReadMaxSimulationSeconds(args, output, out double? maxSimulationSeconds))
+            {
+                return CliExitCode.Argument;
+            }
+
+            string modelPath = ResolveConfigPath(rawModel);
+            if (!File.Exists(modelPath))
+            {
+                output.Error("ERR-M12-026", "找不到机型配置：'" + rawModel + "'（已尝试 " + modelPath + "）。");
+                return CliExitCode.Argument;
+            }
+            string programPath = ResolveProjectPath(rawProgram);
+            if (!File.Exists(programPath))
+            {
+                output.Error("ERR-M12-026", "找不到程序文件：'" + rawProgram + "'（已尝试 " + programPath + "）。");
+                return CliExitCode.Argument;
+            }
+
+            output.Event("sim.start",
+                ("mode", CliOutput.Val("program")),
+                ("model", CliOutput.Val(modelPath)),
+                ("program", CliOutput.Val(programPath)),
+                ("maxSimulationSeconds", CliOutput.Val(maxSimulationSeconds)));
+
+            HeadlessSimulationOutcome outcome =
+                HeadlessSimulationRunner.RunProgram(modelPath, programPath, 1, maxSimulationSeconds);
+            return FinishScenarioOutcome(args, output, outcome);
+        }
+
+        private static bool TryReadMaxSimulationSeconds(
+            CliArgs args, CliOutput output, out double? maxSimulationSeconds)
+        {
+            maxSimulationSeconds = null;
+            string? rawDuration = args.Get("--duration");
+            if (rawDuration == null)
+            {
+                return true;
+            }
+            if (!double.TryParse(rawDuration, NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out double duration)
+                || double.IsNaN(duration) || double.IsInfinity(duration) || !(duration > 0d))
+            {
+                output.Error("ERR-M12-024", "--duration 必须是有限正数（秒），实际为 '" + rawDuration + "'。");
+                return false;
+            }
+            maxSimulationSeconds = duration;
+            return true;
+        }
+
+        private static int FinishScenarioOutcome(
+            CliArgs args, CliOutput output, HeadlessSimulationOutcome outcome)
+        {
+            if (!outcome.IsSuccess)
+            {
+                output.Error(outcome.ErrorCode, outcome.Message);
+                for (int index = 0; index < outcome.Logs.Count; index++)
+                {
+                    HeadlessLogEntry entry = outcome.Logs[index];
+                    if (entry.Severity == RoboSim.Core.Events.LogSeverity.Error
+                        || entry.Severity == RoboSim.Core.Events.LogSeverity.Warning)
+                    {
+                        output.Note("  [" + entry.Severity + "] " + entry.Code + " " + entry.Message);
+                    }
+                }
+                output.Event("sim.failed",
+                    ("ok", CliOutput.Val(false)),
+                    ("code", CliOutput.Val(outcome.ErrorCode)),
+                    ("message", CliOutput.Val(outcome.Message)));
+                return MapScenarioFailure(outcome);
+            }
+
+            string outPath = ResolveOutPath(args.Get("--out"), outcome.ScenarioId);
+            try
+            {
+                string? directory = Path.GetDirectoryName(Path.GetFullPath(outPath));
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                File.WriteAllBytes(outPath, outcome.CsvBytes);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                output.Error(ErrorCodes.M8ExportFailed, "CSV 写入失败（" + outPath + "）：" + ex.Message);
+                return CliExitCode.Unclassified;
+            }
+
+            ReportScenario(output, args, outcome, outPath);
+            return CliExitCode.Success;
+        }
+
+        private static int MapScenarioFailure(HeadlessSimulationOutcome outcome)
+        {
+            string code = outcome.ErrorCode ?? string.Empty;
+            if (code.StartsWith("ERR-M1", StringComparison.Ordinal)
+                || code.StartsWith("ERR-M6", StringComparison.Ordinal)
+                || string.Equals(code, HeadlessSimulationRunner.ScenarioIncompleteCode, StringComparison.Ordinal)
+                || string.Equals(code, ErrorCodes.M8BufferFull, StringComparison.Ordinal))
+            {
+                return CliExitCode.Validation;
+            }
+            return CliExitCode.Unclassified;
+        }
+
+        private static void ReportScenario(
+            CliOutput output, CliArgs args, HeadlessSimulationOutcome outcome, string outPath)
+        {
+            string mode = string.Equals(outcome.ScenarioId, "ProgramReplay", StringComparison.Ordinal)
+                ? "program"
+                : "scenario";
+            string maxTorqueJoint = outcome.MaxAbsTorqueJointIndex >= 0
+                ? "J" + (outcome.MaxAbsTorqueJointIndex + 1).ToString(CultureInfo.InvariantCulture)
+                : "—";
+            if (output.NdJson)
+            {
+                output.Event("sim.done",
+                    ("ok", CliOutput.Val(true)),
+                    ("mode", CliOutput.Val(mode)),
+                    ("scenarioId", CliOutput.Val(outcome.ScenarioId)),
+                    ("modelId", CliOutput.Val(outcome.ModelId)),
+                    ("steps", CliOutput.Val(outcome.Steps)),
+                    ("simulationTimeS", CliOutput.Val(outcome.SimulationTimeSeconds)),
+                    ("samples", CliOutput.Val(outcome.SampleCount)),
+                    ("cycleCount", CliOutput.Val(outcome.Metrics.CycleCount)),
+                    ("lastCycleTimeS", CliOutput.Val(outcome.Metrics.LastCycleTime)),
+                    ("maxAbsTorqueNm", CliOutput.Val(outcome.MaxAbsTorqueNm)),
+                    ("csv", CliOutput.Val(outPath)),
+                    ("collisionQuery", CliOutput.Val(true)));
+            }
+
+            if (args.Has("--json"))
+            {
+                var summary = new JsonObject
+                {
+                    ["ok"] = true,
+                    ["mode"] = mode,
+                    ["scenarioId"] = outcome.ScenarioId,
+                    ["scenarioPath"] = outcome.ScenarioPath,
+                    ["modelId"] = outcome.ModelId,
+                    ["modelConfig"] = outcome.ModelConfigPath,
+                    ["steps"] = outcome.Steps,
+                    ["simulationTimeS"] = outcome.SimulationTimeSeconds,
+                    ["sampleEveryNSteps"] = outcome.SampleEveryNSteps,
+                    ["samples"] = outcome.SampleCount,
+                    ["status"] = outcome.ScenarioStatus.ToString(),
+                    ["cycleCount"] = outcome.Metrics.CycleCount,
+                    ["lastCycleTimeS"] = outcome.Metrics.LastCycleTime,
+                    ["averageCycleTimeS"] = outcome.Metrics.AverageCycleTime,
+                    ["minCycleTimeS"] = outcome.Metrics.MinCycleTime,
+                    ["maxCycleTimeS"] = outcome.Metrics.MaxCycleTime,
+                    ["pathDeviationMaxM"] = outcome.Metrics.PathDeviationMax,
+                    ["torquePeakNm"] = outcome.Metrics.TorquePeak,
+                    ["maxAbsTorqueNm"] = outcome.MaxAbsTorqueNm,
+                    ["maxAbsTorqueJoint"] = maxTorqueJoint,
+                    ["samplesWithCycleId"] = outcome.SamplesWithCycleId,
+                    ["samplesWithNonZeroFlags"] = outcome.SamplesWithNonZeroFlags,
+                    ["samplesWithCollisionFlag"] = outcome.SamplesWithCollisionFlag,
+                    ["collisionQuery"] = true,
+                    ["degraded"] = "none",
+                    ["csv"] = outPath,
+                };
+                Console.Out.WriteLine(JsonIo.Text(summary));
+                return;
+            }
+
+            output.Human("工况        " + outcome.ScenarioId + "（" + outcome.ScenarioPath + "）");
+            output.Human("机型        " + outcome.ModelId);
+            output.Human("碰撞        纯数学 CPU 后端（与引擎共用碰撞形状描述；degraded=none）");
+            output.Human("步/样本     " + outcome.Steps.ToString(CultureInfo.InvariantCulture) + " 步 / "
+                + outcome.SampleCount.ToString(CultureInfo.InvariantCulture) + " 样本（每 "
+                + outcome.SampleEveryNSteps.ToString(CultureInfo.InvariantCulture) + " 步 1 个）");
+            output.Human("仿真时间    " + CsvFormat.FormatFixed(outcome.SimulationTimeSeconds, 3) + " s");
+            output.Human("周期        " + outcome.Metrics.CycleCount.ToString(CultureInfo.InvariantCulture)
+                + " 个，末周期 " + CsvFormat.FormatFixed(outcome.Metrics.LastCycleTime, 3)
+                + " s，平均 " + CsvFormat.FormatFixed(outcome.Metrics.AverageCycleTime, 3)
+                + " s，范围 " + CsvFormat.FormatFixed(outcome.Metrics.MinCycleTime, 3) + ".."
+                + CsvFormat.FormatFixed(outcome.Metrics.MaxCycleTime, 3) + " s");
+            output.Human("峰值力矩    " + CsvFormat.FormatTorque(outcome.MaxAbsTorqueNm) + " N·m（"
+                + maxTorqueJoint + "，遥测 flag 非零样本 " + outcome.SamplesWithNonZeroFlags + "，碰撞样本 "
+                + outcome.SamplesWithCollisionFlag + "）");
+            output.Human("CSV         " + outPath + "（30 列，UTF-8 BOM，CRLF）");
+            output.Note("note: " + CpuCollisionNotice);
+        }
+
+        private static string ResolveProjectPath(string raw)
+        {
+            if (File.Exists(raw))
+            {
+                return Path.GetFullPath(raw);
+            }
+
+            string root = RepoLayout.FindRoot() ?? Environment.CurrentDirectory;
+            string direct = RepoLayout.Resolve(root, raw);
+            return File.Exists(direct) ? Path.GetFullPath(direct) : raw;
+        }
+
+        private static string ResolveScenarioPath(string raw)
+        {
+            if (File.Exists(raw))
+            {
+                return Path.GetFullPath(raw);
+            }
+
+            string root = RepoLayout.FindRoot() ?? Environment.CurrentDirectory;
+            string byId = Path.Combine(root, "Assets", "Scenarios", raw, "scenario.json");
+            if (File.Exists(byId))
+            {
+                return Path.GetFullPath(byId);
+            }
+
+            string direct = RepoLayout.Resolve(root, raw);
+            return File.Exists(direct) ? Path.GetFullPath(direct) : raw;
         }
 
         private static void Report(

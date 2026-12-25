@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style wrapper for the Unity assembly definition RoboSim.Robot
+    (Assets/Scripts/Robot/RoboSim.Robot.asmdef, noEngineReferences: true): robot instance,
+    teaching/program playback and safety guard. The Unity-only prefab binder
+    (Assets/Scripts/Robot/Model/Unity, assembly RoboSim.Robot.Unity) is excluded.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>RoboSim.Robot</RootNamespace>
+    <AssemblyName>RoboSim.Robot</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Description>RoboSim.Robot compiled from Assets/Scripts/Robot for the headless kernel CLI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Robot/**/*.cs"
+             Exclude="../../Assets/Scripts/Robot/Abstractions/**/*.cs;../../Assets/Scripts/Robot/Model/Unity/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/RoboSim.Core.csproj" />
+    <ProjectReference Include="../Telemetry/RoboSim.Telemetry.csproj" />
+    <ProjectReference Include="../WorldAbstractions/RoboSim.World.Abstractions.csproj" />
+    <ProjectReference Include="../RobotAbstractions/RoboSim.Robot.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

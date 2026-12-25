@@ -17,8 +17,12 @@ namespace RoboSim.Cli.Commands
             output.HumanAlways("  model validate <path>           机型配置校验（V-01..V-12 / DV-xx）");
             output.HumanAlways("  model inspect <path>            打印 DH、限位、质量、惯量摘要");
             output.HumanAlways("  program validate <path>         程序文件结构校验（越限检查待后续）");
+            output.HumanAlways("  sim run --scenario <id|path> [--duration <max-s>] [--out <csv>] [--json]");
+            output.HumanAlways("                                  无头运行真实工况（model/程序/循环/碰撞/守卫/遥测与引擎同一实现）");
+            output.HumanAlways("  sim run --model <path> --program <path> [--duration <max-s>] [--out <csv>] [--json]");
+            output.HumanAlways("                                  指定机型 + 程序回放（ProgramReplay，不加载场景对象）");
             output.HumanAlways("  sim run --model <path> [--duration <s>] [--out <csv>] [--json]");
-            output.HumanAlways("                                  定步无头运行（Δt=1/240 s）并导出引擎同格式 CSV");
+            output.HumanAlways("                                  兼容旧模式：内置关节正弦轨迹（不启用碰撞）；Δt=1/240 s，30 列 CSV");
             output.HumanAlways("  doctor                          环境自检（运行时、Core、算法复用、数据目录、平台限制）");
             output.HumanAlways("  help [topic]                    本帮助");
             output.HumanAlways(string.Empty);
@@ -45,7 +49,8 @@ namespace RoboSim.Cli.Commands
             output.HumanAlways(string.Empty);
             output.HumanAlways("说明：内核 CLI 引用 RoboSim.Core（cli/Core 编译同一份 Core 源码，零引擎引用），");
             output.HumanAlways("      Δt = 1/240 s、同一 RobotModelLoader / 运动学 / 动力学 / CsvExporter、InvariantCulture。");
-            output.HumanAlways("      碰撞查询未启用：结论可能与引擎存在差异（M12 §2），doctor 与 sim run 均会声明。");
+            output.HumanAlways("      --scenario 启用纯数学 CPU 碰撞后端（与引擎共用碰撞形状描述，跨运行时按容差口径比对）；");
+            output.HumanAlways("      --model 合成模式不启用碰撞查询，doctor 与 sim run 均会声明。");
             return CliExitCode.Success;
         }
     }

@@ -25,7 +25,7 @@ namespace RoboSim.Tests.EditMode.Collision.Support
         protected CollisionWorld NewWorld(CollisionWorldOptions options = null, CollisionLayerMatrix matrix = null) =>
             new CollisionWorld(options, matrix);
 
-        /// <summary>Creates a scene box in Unity world coordinates.</summary>
+        /// <summary>Creates a scene box in Unity world coordinates (helper used by legacy call sites).</summary>
         protected GameObject NewBox(string name, int layer, Vector3 position, Vector3 size)
         {
             var box = new GameObject(name);
@@ -38,46 +38,57 @@ namespace RoboSim.Tests.EditMode.Collision.Support
             return box;
         }
 
-        /// <summary>Creates a six-link synthetic robot with 10 cm box colliders named link1..link6.</summary>
-        protected Collider[] NewSyntheticRobot(out GameObject root)
+        /// <summary>
+        /// Creates a six-link synthetic robot with 10 cm box colliders named link1..link6.
+        /// Stage D / #128: collision geometry is passed as pure descriptors; the RenderRoot is
+        /// kept only so tests can assert queries never move authored GameObjects.
+        /// </summary>
+        protected RobotColliderDescriptor[] NewSyntheticRobot(out GameObject root)
         {
             root = new GameObject("SyntheticRobot");
             root.hideFlags = HideFlags.HideAndDontSave;
-            var colliders = new Collider[6];
+            _created.Add(root);
+            var descriptors = new RobotColliderDescriptor[6];
             for (int link = 1; link <= 6; link++)
             {
-                var joint = new GameObject("J" + link);
-                joint.transform.SetParent(root.transform, false);
-                joint.transform.localPosition = new Vector3(10f * link, 0f, 0f);
-
-                var linkObject = new GameObject("link" + link);
-                linkObject.transform.SetParent(joint.transform, false);
-                var collider = linkObject.AddComponent<BoxCollider>();
-                collider.size = new Vector3(0.1f, 0.1f, 0.1f);
-                colliders[link - 1] = collider;
+                descriptors[link - 1] = new RobotColliderDescriptor(
+                    link, CollisionShape.Box(new Double3(0.1d, 0.1d, 0.1d)));
             }
-            _created.Add(root);
-            return colliders;
+            return descriptors;
         }
 
-        /// <summary>Registers a robot and schedules it for cleanup.</summary>
-        protected void RegisterRobot(CollisionWorld world, int robotId, IReadOnlyList<Collider> colliders)
+        /// <summary>Registers a robot from pure descriptors and schedules it for cleanup.</summary>
+        protected void RegisterRobot(
+            CollisionWorld world, int robotId, IReadOnlyList<RobotColliderDescriptor> colliders)
         {
             var result = world.RegisterRobot(robotId, colliders);
             Assert.That(result.IsSuccess, Is.True, $"{result.ErrorCode}: {result.Message}");
             _registered.Add(new KeyValuePair<CollisionWorld, int>(world, robotId));
         }
 
+        /// <summary>Extracts pure descriptors from a spawned prefab's colliders (single geometry source).</summary>
+        protected static IReadOnlyList<RobotColliderDescriptor> ExtractColliders(RobotSpawn spawn)
+        {
+            List<RobotColliderDescriptor> descriptors =
+                ColliderGeometryExtractor.Extract(spawn.LinkColliders, out string error);
+            Assert.That(descriptors, Is.Not.Null, error);
+            return descriptors;
+        }
+
         /// <summary>Registers a table box and returns its descriptor.</summary>
         protected SceneObjectDescriptor RegisterBox(
             CollisionWorld world, string objectId, GameObject box, int layer)
         {
+            BoxCollider boxCollider = box.GetComponent<BoxCollider>();
+            Vector3 sizeUnity = boxCollider != null ? Vector3.Scale(boxCollider.size, box.transform.lossyScale)
+                : Vector3.zero;
+            Double3 sizeSim = new Double3(sizeUnity.x, sizeUnity.z, sizeUnity.y);
             CorePose pose = new CorePose(
                 SimulationCoordinateMapper.ToSimulationPosition(box.transform.position),
                 QuaternionD.Identity);
             var descriptor = new SceneObjectDescriptor(
-                objectId, objectId, SceneObjectCategory.Table, box.GetComponent<Collider>(),
-                layer, pose, true, 1d);
+                objectId, objectId, SceneObjectCategory.Table,
+                CollisionShape.Box(sizeSim), layer, pose, true, 1d);
             world.RegisterSceneObject(descriptor);
             return descriptor;
         }

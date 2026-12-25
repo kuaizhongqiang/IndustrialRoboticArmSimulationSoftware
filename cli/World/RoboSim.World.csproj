@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SDK-style wrapper for the Unity assembly definition RoboSim.World
+    (Assets/Scripts/World/RoboSim.World.asmdef, noEngineReferences: true): simulation clock,
+    robot instance registry, reachability checker and the pure C# CPU collision backend
+    (stage D / #128). The same sources are compiled by Unity; nothing is copied.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>RoboSim.World</RootNamespace>
+    <AssemblyName>RoboSim.World</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Description>RoboSim.World compiled from Assets/Scripts/World for the headless kernel CLI.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/World/**/*.cs"
+             Exclude="../../Assets/Scripts/World/Abstractions/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/RoboSim.Core.csproj" />
+    <ProjectReference Include="../Telemetry/RoboSim.Telemetry.csproj" />
+    <ProjectReference Include="../WorldAbstractions/RoboSim.World.Abstractions.csproj" />
+    <ProjectReference Include="../RobotAbstractions/RoboSim.Robot.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

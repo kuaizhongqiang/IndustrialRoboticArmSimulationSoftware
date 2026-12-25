@@ -18,7 +18,7 @@ namespace RoboSim.Tests.EditMode.Collision
         public void QueryRobot_SixLinks_UnderHalfMillisecond()
         {
             CollisionWorld world = NewWorld();
-            Collider[] colliders = NewSyntheticRobot(out _);
+            RobotColliderDescriptor[] colliders = NewSyntheticRobot(out _);
             RegisterRobot(world, 1, colliders);
             GameObject box = NewBox("table_1", CollisionLayers.Table, Vector3.zero,
                 new Vector3(0.1f, 0.1f, 0.1f));

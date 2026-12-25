@@ -76,6 +76,7 @@ namespace RoboSim.App.Controllers
         private readonly ILogSink _log;
         private readonly string _projectScenariosRoot;
         private readonly string _streamingScenariosRoot;
+        private readonly ScenarioSceneObjectRegistrar _sceneObjects;
 
         /// <summary>Currently applied scenario, or null when none is attached.</summary>
         public IScenario Current { get; private set; }
@@ -119,6 +120,7 @@ namespace RoboSim.App.Controllers
             _log = log;
             _projectScenariosRoot = projectScenariosRoot ?? string.Empty;
             _streamingScenariosRoot = streamingScenariosRoot ?? string.Empty;
+            _sceneObjects = new ScenarioSceneObjectRegistrar(host.CollisionWorld);
         }
 
         /// <summary>
@@ -198,6 +200,8 @@ namespace RoboSim.App.Controllers
                 _events);
 
             Current?.Dispose();
+            _sceneObjects.ReleaseAll();
+            _sceneObjects.Register(config);
 
             IScenario scenario = ScenarioFactory.Create(config);
             scenario.Initialize(context);
@@ -214,6 +218,7 @@ namespace RoboSim.App.Controllers
         public void Clear()
         {
             Current?.Dispose();
+            _sceneObjects.ReleaseAll();
             Current = null;
             CurrentScenarioId = string.Empty;
             CurrentRobotId = 0;
