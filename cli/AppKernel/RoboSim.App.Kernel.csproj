@@ -2,7 +2,7 @@
 
   <!--
     SDK-style wrapper for the engine-free simulation host slice of RoboSim.App:
-    SimulationHost, SimulationScheduler, TelemetryStepSink and FrameProfiler (Bootstrap).
+    SimulationHost, SimulationScheduler, SimulationRunner, TelemetryStepSink and FrameProfiler (Bootstrap).
     The Unity-only bootstrap/manager files stay in the Unity RoboSim.App assembly.
   -->
 
@@ -25,6 +25,7 @@
   <ItemGroup>
     <Compile Include="../../Assets/Scripts/App/Bootstrap/SimulationHost.cs" />
     <Compile Include="../../Assets/Scripts/App/Bootstrap/SimulationScheduler.cs" />
+    <Compile Include="../../Assets/Scripts/App/Bootstrap/SimulationRunner.cs" />
     <Compile Include="../../Assets/Scripts/App/Bootstrap/TelemetryStepSink.cs" />
     <Compile Include="../../Assets/Scripts/App/Bootstrap/FrameProfiler.cs" />
   </ItemGroup>

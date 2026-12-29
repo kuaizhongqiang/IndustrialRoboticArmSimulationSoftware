@@ -173,16 +173,20 @@ namespace RoboSim.Tests.EditMode.Bridge
         }
 
         [Test]
-        public void Receive_IdempotentExpectationWithoutId_IsAcceptedAndNotReplied()
+        public void Receive_TimeScaleCommandWithoutId_IsMalformed()
         {
             var (hub, transport, stats) = CreateHub();
             bool handled = false;
-            hub.Register(BridgeProtocol.SimTimeScaleType, _ => handled = true);
+            hub.RegisterCommand(BridgeProtocol.SimTimeScaleType, envelope =>
+            {
+                handled = true;
+                return CommandResult.Success(envelope.Id);
+            });
 
             hub.Receive("{\"v\":1,\"type\":\"sim.timeScale\",\"payload\":{\"scale\":0.5}}");
 
-            Assert.That(handled, Is.True);
-            Assert.That(stats.Malformed, Is.EqualTo(0));
+            Assert.That(handled, Is.False, "commands require an id (M11 §2)");
+            Assert.That(stats.Malformed, Is.EqualTo(1));
             Assert.That(transport.Sent, Is.Empty);
         }
 
@@ -372,9 +376,9 @@ namespace RoboSim.Tests.EditMode.Bridge
             var (hub, transport, stats) = CreateHub();
             hub.EnforceHandshake = true;
             bool handled = false;
-            hub.Register(BridgeProtocol.SimTimeScaleType, _ => handled = true);
+            hub.Register(BridgeProtocol.StateSnapshotType, _ => handled = true);
 
-            hub.Receive("{\"v\":1,\"type\":\"sim.timeScale\",\"payload\":{\"scale\":0.5}}");
+            hub.Receive("{\"v\":1,\"type\":\"state.snapshot\",\"payload\":{}}");
 
             Assert.That(handled, Is.True, "the gate covers commands only");
             Assert.That(stats.Dropped, Is.EqualTo(0));

@@ -142,7 +142,7 @@ function asStateSnapshot(payload: unknown): StateSnapshot | null {
   if (tcp === null || jointsDeg === null || velocities === null || torques === null) {
     return null;
   }
-  const { phase, frameIndex, simTime, paused, timeScale } = data;
+  const { phase, frameIndex, simTime, paused, timeScale, lastSubSteps, droppedFrames } = data;
   const robotId = robot['robotId'];
   if (
     typeof phase !== 'string' ||
@@ -150,6 +150,8 @@ function asStateSnapshot(payload: unknown): StateSnapshot | null {
     typeof simTime !== 'number' ||
     typeof paused !== 'boolean' ||
     typeof timeScale !== 'number' ||
+    typeof lastSubSteps !== 'number' ||
+    typeof droppedFrames !== 'number' ||
     typeof robotId !== 'number'
   ) {
     return null;
@@ -173,6 +175,8 @@ function asStateSnapshot(payload: unknown): StateSnapshot | null {
     simTime,
     paused,
     timeScale,
+    lastSubSteps,
+    droppedFrames,
     robot: {
       robotId,
       jointsDeg,
@@ -200,7 +204,6 @@ class UnitySessionImpl implements UnitySession {
   private readonly hostOption: BridgeHost | null | undefined;
   private readonly handlers = new Map<string, Set<(payload: unknown) => void>>();
   private readonly pending = new Map<string, PendingCommand>();
-  private readonly expectations = new Map<string, unknown>();
   private readonly hostUnsubscribers = new Map<string, () => void>();
   private readonly hostTypes = new Set<string>();
   /** 已处理过的消息对象引用，避免多类型订阅导致同一条消息重复计数。 */
@@ -278,10 +281,6 @@ class UnitySessionImpl implements UnitySession {
       console.warn(`[M10] 未知消息类型被丢弃：${type}`);
       return;
     }
-    if (meta.kind === 'idempotent' && !this.isReady()) {
-      this.queueExpectation(type, payload);
-      return;
-    }
     this.emit(type, payload, id);
   }
 
@@ -347,7 +346,6 @@ class UnitySessionImpl implements UnitySession {
       this.pending.delete(id);
     }
     this.handlers.clear();
-    this.expectations.clear();
     if (this.ownsReceive && this.host !== null) {
       delete this.host.receive;
     }
@@ -438,25 +436,6 @@ class UnitySessionImpl implements UnitySession {
     } catch (error) {
       this.count({ dropped: 1 });
       console.error(`[M10] 桥发送失败：${type}`, error);
-    }
-  }
-
-  private queueExpectation(type: string, payload: unknown): void {
-    const previous = this.expectations.get(type);
-    if (previous !== undefined && JSON.stringify(previous) === JSON.stringify(payload)) {
-      return;
-    }
-    this.expectations.set(type, payload);
-  }
-
-  private flushExpectations(): void {
-    if (this.expectations.size === 0) {
-      return;
-    }
-    const queued = [...this.expectations].sort(([left], [right]) => (left < right ? -1 : 1));
-    this.expectations.clear();
-    for (const [type, payload] of queued) {
-      this.emit(type, payload);
     }
   }
 
@@ -565,7 +544,6 @@ class UnitySessionImpl implements UnitySession {
       loadingTimedOut: false,
     });
     this.emit('state.query', {});
-    this.flushExpectations();
   }
 
   private handleSnapshot(payload: unknown): void {

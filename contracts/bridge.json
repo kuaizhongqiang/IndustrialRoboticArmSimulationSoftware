@@ -109,7 +109,8 @@
       "type": "state.snapshot", "dir": "downstream", "kind": "fact", "channel": "both",
       "payload": {
         "phase": "string", "frameIndex": "long", "simTime": "double", "paused": "bool",
-        "timeScale": "double", "robot": "RobotSnapshot", "bridge": "BridgeStats",
+        "timeScale": "double", "lastSubSteps": "int", "droppedFrames": "long",
+        "robot": "RobotSnapshot", "bridge": "BridgeStats",
         "perf": "PerfSnapshot"
       },
       "frequencyLimit": "50ms", "producer": "engine", "consumer": "web|cli",
@@ -140,10 +141,10 @@
       "requiresId": true, "resultType": "command.result"
     },
     {
-      "type": "sim.timeScale", "dir": "upstream", "kind": "idempotent", "channel": "web",
-      "payload": { "scale": "double" }, "frequencyLimit": "50ms", "producer": "web", "consumer": "engine",
+      "type": "sim.timeScale", "dir": "upstream", "kind": "command", "channel": "web",
+      "payload": { "scale": "double" }, "frequencyLimit": null, "producer": "web", "consumer": "engine",
       "onLost": "scaleNotApplied", "sinceVersion": 1, "permission": "control",
-      "note": "FR-M9-04 本期裁剪，消息保留未启用"
+      "requiresId": true, "resultType": "command.result"
     },
     {
       "type": "camera.set", "dir": "upstream", "kind": "command", "channel": "web",

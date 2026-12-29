@@ -11,7 +11,6 @@ namespace RoboSim.Bridge.Generated
         Command,
         Fact,
         Handshake,
-        Idempotent,
         Query,
         Result,
     }
@@ -126,6 +125,7 @@ namespace RoboSim.Bridge.Generated
             "sim.reset",
             "sim.resume",
             "sim.step",
+            "sim.timeScale",
             "step.jump",
             "telemetry.export",
             "waypoint.delete",

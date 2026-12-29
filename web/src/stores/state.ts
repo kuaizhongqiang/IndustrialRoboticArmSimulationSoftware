@@ -75,6 +75,8 @@ export interface StateSnapshot {
   readonly simTime: number;
   readonly paused: boolean;
   readonly timeScale: number;
+  readonly lastSubSteps: number;
+  readonly droppedFrames: number;
   readonly robot: RobotSnapshot;
   readonly bridge: BridgeStats;
 }
@@ -117,7 +119,7 @@ export interface SessionState {
   readonly bridge: BridgeStats;
   /** 引擎是否暂停（来自快照，禁止本地乐观更新）。 */
   readonly paused: boolean;
-  /** 时间缩放（来自快照；FR-M9-04 已裁剪，本期不渲染控件）。 */
+  /** 时间缩放（来自快照；交互快进 0.25–8×，实际倍率以快照为准）。 */
   readonly timeScale: number;
   /** 桥链路状态。 */
   readonly link: LinkStatus;

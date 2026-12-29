@@ -7,13 +7,19 @@
  *    失败则回滚并显示稳定错误码 `code`；
  * 3. 15 s 超时提示「引擎无响应」，并展示桥统计便于定位；
  * 4. 未就绪（`status !== 'ready'`）全部禁用，而不是「点了没反应」；
- * 5. 时间缩放控件**不渲染**（FR-M9-04 已裁剪，issue #74）。
+ * 5. 时间倍率 1×/2×/4×/8× 走 `sim.timeScale` 命令（等 `command.result`）；「实际倍率 / 子步 / 丢帧」只读快照。
  */
 import { createFloatPanel, type FloatPanelHandle } from '../ui/floatPanel';
 import { createButton, type ButtonHandle } from '../ui/button';
 import { openConfirm } from '../ui/modal';
 import { h, isEditableTarget, setText } from '../ui/dom';
 import { PLACEHOLDER, formatElapsedSeconds, formatInteger, formatSimTime } from '../ui/format';
+import {
+  TIME_SCALE_OPTIONS,
+  formatTimeScale,
+  timeScaleButtonStates,
+  timeScaleReadout,
+} from './simRate';
 import {
   EMPTY_BRIDGE,
   type BridgeStatsLike,
@@ -25,7 +31,7 @@ import {
 export const COMMAND_TIMEOUT_MS = 15000;
 
 /** 控制栏支持的命令。 */
-export type SimCommand = 'sim.resume' | 'sim.pause' | 'sim.step' | 'sim.reset';
+export type SimCommand = 'sim.resume' | 'sim.pause' | 'sim.step' | 'sim.reset' | 'sim.timeScale';
 
 /** 导出 CSV 参数（`telemetry.export` payload）。 */
 export interface ExportOptions {
@@ -111,10 +117,13 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
   let pending: SimCommand | null = null;
   /** `command.result.ok` 后的本地期望，下一次快照对齐后清空。 */
   let overridePaused: boolean | null = null;
+  /** 正在等待回执的目标倍率（仅用于按钮 busy/禁用，不改实际倍率）。 */
+  let pendingScale: number | null = null;
 
   const clock = h('span', { class: 'readout readout--sm num', text: `帧 ${PLACEHOLDER}` });
   const clockTime = h('span', { class: 'num u-muted', text: `t ${PLACEHOLDER} s` });
   const phase = h('span', { class: 'u-truncate', text: '工况：—' });
+  const scaleReadout = h('span', { class: 'num', text: '实际 — · 子步 — · 丢帧 —' });
   const bridgeText = h('span', { class: 'num', text: '桥 sent 0 · drop 0 · mal 0 · unk 0' });
   const cmdHint = h('span', { class: 'control-bar__cmd-hint' });
   const message = h('span', { class: 'u-grow' });
@@ -165,7 +174,7 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
   };
 
   const send = async (command: SimCommand, payload: unknown, expectedPaused?: boolean): Promise<void> => {
-    if (pending !== null) return;
+    if (pending !== null || pendingScale !== null) return;
     pending = command;
     messageBox.hidden = true;
     syncButtons();
@@ -180,6 +189,20 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
     showResult(result, label);
     syncButtons();
     options.onResult?.(command, result);
+  };
+
+  /** 时间倍率：等 `command.result`；按钮 active 仍只由快照 timeScale 决定（禁止乐观更新）。 */
+  const sendTimeScale = async (scale: number): Promise<void> => {
+    if (pending !== null || pendingScale !== null) return;
+    pendingScale = scale;
+    messageBox.hidden = true;
+    syncButtons();
+    const raw = await callCommand('sim.timeScale', { scale });
+    const result: ControlResult = { command: 'sim.timeScale', ...raw };
+    pendingScale = null;
+    showResult(result, `timeScale ${formatTimeScale(scale)}`);
+    syncButtons();
+    options.onResult?.(result.command, result);
   };
 
   /** 导出 CSV：回执只代表「已受理」，数据由 `telemetry.data` 分块另行推送。 */
@@ -266,6 +289,19 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
       void requestReset();
     },
   });
+  const scaleButtons = TIME_SCALE_OPTIONS.map((scale) => ({
+    scale,
+    handle: createButton({
+      label: formatTimeScale(scale),
+      size: 'xs',
+      variant: 'plain',
+      title: `sim.timeScale scale=${scale}（实际倍率以快照为准）`,
+      ariaLabel: `时间倍率 ${formatTimeScale(scale)}`,
+      onClick: () => {
+        void sendTimeScale(scale);
+      },
+    }),
+  }));
 
   const exportBtn: ButtonHandle | undefined =
     options.export === undefined
@@ -288,12 +324,19 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
         stepBtn.el,
         resetBtn.el,
         h('span', { class: 'control-bar__sep' }),
+        h(
+          'span',
+          { class: 'control-bar__rate', attrs: { role: 'group', 'aria-label': '时间倍率' } },
+          scaleButtons.map((entry) => entry.handle.el),
+        ),
+        h('span', { class: 'control-bar__sep' }),
         h('span', { class: 'control-bar__clock' }, [clock, clockTime]),
         h('span', { class: 'control-bar__sep' }),
         cmdHint,
       ]),
       h('div', { class: 'control-bar__strip' }, [
         phase,
+        scaleReadout,
         bridgeText,
         exportBtn === undefined ? null : exportBtn.el,
       ]),
@@ -315,7 +358,7 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
   );
 
   const syncButtons = (): void => {
-    const canControl = ready() && pending === null;
+    const canControl = ready() && pending === null && pendingScale === null;
     const paused = effectivePaused();
 
     resumeBtn.setDisabled(!canControl || !paused);
@@ -328,20 +371,37 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
     stepBtn.setBusy(pending === 'sim.step');
     resetBtn.setBusy(pending === 'sim.reset');
 
+    const scaleStates = timeScaleButtonStates(
+      state.snapshot?.timeScale,
+      pendingScale,
+      ready() && pending === null && pendingScale === null,
+    );
+    for (let index = 0; index < scaleButtons.length; index++) {
+      const entry = scaleButtons[index];
+      const buttonState = scaleStates[index];
+      if (entry === undefined || buttonState === undefined) continue;
+      entry.handle.setDisabled(buttonState.disabled);
+      entry.handle.setBusy(buttonState.busy);
+      entry.handle.setActive(buttonState.active);
+    }
+
     // 导出不占用 sim 命令槽位，避免导出失败把仿真控制一起锁住
     exportBtn?.setBusy(exportPending);
     exportBtn?.setDisabled(!ready() || exportPending);
 
     if (pending !== null) {
       cmdHint.textContent = `等待 ${pending} 回执（≤${formatElapsedSeconds(timeoutMs)}）`;
+    } else if (pendingScale !== null) {
+      cmdHint.textContent = `等待 sim.timeScale ${formatTimeScale(pendingScale)} 回执（≤${formatElapsedSeconds(timeoutMs)}）`;
     } else if (!ready()) {
       cmdHint.textContent = `等待就绪（${state.status}）· 命令已禁用`;
     } else {
       cmdHint.textContent = paused ? '已暂停 · 可继续或单步' : '运行中 · 可暂停';
     }
 
-    panel.setStatus(pending !== null ? 'warn' : ready() ? (paused ? 'ok' : 'brand') : 'offline');
-    panel.setBadge(pending !== null ? 'pending' : 'sim.*');
+    const anyPending = pending !== null || pendingScale !== null;
+    panel.setStatus(anyPending ? 'warn' : ready() ? (paused ? 'ok' : 'brand') : 'offline');
+    panel.setBadge(anyPending ? 'pending' : 'sim.*');
     panel.setGreyed(!ready());
   };
 
@@ -414,6 +474,7 @@ export function createControlBar(options: ControlBarOptions): ControlBarView {
       clock.textContent = `帧 ${formatInteger(snapshot?.frameIndex)}`;
       clockTime.textContent = `t ${formatSimTime(snapshot?.simTime)} s`;
       phase.textContent = `工况：${snapshot?.phase ?? '—'}`;
+      scaleReadout.textContent = timeScaleReadout(snapshot);
       bridgeText.textContent = bridgeSummary(next.bridge);
       syncButtons();
     },

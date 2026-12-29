@@ -53,6 +53,8 @@ export interface StateSnapshotLike {
   readonly simTime: number;
   readonly paused: boolean;
   readonly timeScale: number;
+  readonly lastSubSteps: number;
+  readonly droppedFrames: number;
   readonly robot: RobotSnapshotLike;
   readonly bridge: BridgeStatsLike;
 }
