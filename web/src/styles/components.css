@@ -6,7 +6,7 @@
  * 归属：`web/src/styles/**` 由 web-views 独占（样式唯一 owner）。B4（web-alerts）的
  *       `.alerts-panel*` / `.alert-list` / `.alert-item*` / `.scenario-*` 与
  *       `.progress[data-indeterminate]` 已在本文件 §12b 补齐，B4 只消费类名、不改样式。
- * 已删除：.time-scale（issue #74：时间缩放控件不渲染）。
+ * 时间倍率：.control-bar__rate（阶段 D #126 恢复 1×/2×/4×/8× 档位；旧 .time-scale 已删除）。
  * 新增：.chart 画布、.inline-msg 命令错误码、.empty-state、.is-busy、.bar__fill、
  *       .progress 不定式动画（契约无进度字段，用真实耗时 + 不定式进度条，不编造百分比）。
  * ========================================================================== */
@@ -424,12 +424,17 @@
   color: var(--fg-3);
 }
 
-/* ---------- 8. 控制栏内容（时间缩放按要求不渲染，见 issue #74） ---------- */
+/* ---------- 8. 控制栏内容（时间倍率 1×/2×/4×/8×，实际倍率/子步/丢帧读快照） ---------- */
 .control-bar__group {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   flex-wrap: wrap;
+}
+.control-bar__rate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .control-bar__sep {
   width: var(--border-w);

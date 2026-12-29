@@ -70,13 +70,20 @@ function envelope(type: string, payload: unknown, id?: string): unknown {
   return id === undefined ? { v: 1, type, payload } : { v: 1, type, payload, id };
 }
 
-function snapshotPayload(paused = false, timeScale = 1): unknown {
+function snapshotPayload(
+  paused = false,
+  timeScale = 1,
+  lastSubSteps = 4,
+  droppedFrames = 0,
+): unknown {
   return {
     phase: 'running',
     frameIndex: 42,
     simTime: 0.175,
     paused,
     timeScale,
+    lastSubSteps,
+    droppedFrames,
     robot: {
       robotId: 1,
       jointsDeg: [0, 0, 0, 0, 0, 0],
@@ -119,13 +126,9 @@ describe('UnitySession 命令与回执', () => {
     expect(store.get().bridge.dropped).toBe(1);
   });
 
-  it('boot.ready 后就绪，并请求快照 + 重放幂等期望值（同值去重）', async () => {
+  it('boot.ready 后就绪并请求快照；sim.timeScale 是带 id 的命令并等 command.result', async () => {
     const { store, session, sent, emit } = createFixture();
     await session.start();
-
-    session.send('sim.timeScale', { scale: 0.5 });
-    session.send('sim.timeScale', { scale: 0.5 });
-    expect(sent).toHaveLength(0);
 
     emit(envelope('boot.ready', {}));
 
@@ -133,11 +136,22 @@ describe('UnitySession 命令与回执', () => {
     expect(state.status).toBe('ready');
     expect(state.link).toBe('ready');
     expect(state.progress).toBe(1);
+    expect(sent[0]?.type).toBe('state.query');
 
-    const types = sent.map((message) => message.type);
-    expect(types[0]).toBe('state.query');
-    expect(types.filter((type) => type === 'sim.timeScale')).toHaveLength(1);
-    expect(sent.find((message) => message.type === 'sim.timeScale')?.payload).toEqual({ scale: 0.5 });
+    const pending = session.sendCommand('sim.timeScale', { scale: 2 });
+    const message = sent.find((item) => item.type === 'sim.timeScale');
+    expect(message?.payload).toEqual({ scale: 2 });
+    expect(message?.id).toBe('c1:1');
+
+    emit(
+      envelope('command.result', {
+        id: 'c1:1',
+        ok: true,
+        code: '',
+        message: '',
+      }),
+    );
+    await expect(pending).resolves.toMatchObject({ id: 'c1:1', ok: true });
   });
 
   it('引擎实例已创建但启动链未完成（booting）时仍不就绪、命令被拒绝；boot.ready 后才就绪', async () => {
@@ -263,16 +277,18 @@ describe('UnitySession 命令与回执', () => {
     ).rejects.toMatchObject({ code: 'invalid_command' });
   });
 
-  it('state.snapshot 同步 snapshot / paused / timeScale / bridge 到 store', async () => {
+  it('state.snapshot 同步 snapshot / paused / timeScale / lastSubSteps / droppedFrames / bridge 到 store', async () => {
     const { store, session, emit } = createFixture();
     await session.start();
     emit(envelope('boot.ready', {}));
 
-    emit(envelope('state.snapshot', snapshotPayload(true, 0.5)));
+    emit(envelope('state.snapshot', snapshotPayload(true, 4, 16, 2)));
 
     const state = store.get();
     expect(state.paused).toBe(true);
-    expect(state.timeScale).toBe(0.5);
+    expect(state.timeScale).toBe(4);
+    expect(state.snapshot?.lastSubSteps).toBe(16);
+    expect(state.snapshot?.droppedFrames).toBe(2);
     expect(state.snapshot?.frameIndex).toBe(42);
     expect(state.snapshot?.robot.tcp.xMm).toBe(500);
     expect(state.bridge.sent).toBe(3);

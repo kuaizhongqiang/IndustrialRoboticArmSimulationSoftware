@@ -28,15 +28,20 @@ namespace RoboSim.World.Simulation.Abstractions
         double DeltaTime { get; }
         /// <summary>Interpolation factor in [0,1) for rendering.</summary>
         double RenderAlpha { get; }
-        /// <summary>Time scale in (0,1].</summary>
+        /// <summary>Time scale in [MinTimeScale, MaxTimeScale] (0.25–8); never changes DeltaTime.</summary>
         double TimeScale { get; }
+        /// <summary>Sub-steps actually executed in the most recent Tick (0 when not running; 1 for StepOnce).</summary>
+        int LastSubSteps { get; }
+        /// <summary>Number of frames whose requested sub-steps exceeded the scale-aware cap (dropped, never carried).</summary>
+        long DroppedFrames { get; }
         /// <summary>Starts or resumes simulation.</summary>
         void Start();
         /// <summary>Pauses simulation and clears the accumulator.</summary>
         void Pause();
-        /// <summary>Resets to Stopped, frame zero.</summary>
+        /// <summary>Resets to Stopped, frame zero and clears dropped-frame counters.</summary>
         void Stop();
-        /// <summary>Sets the time scale.</summary>
+        /// <summary>Sets the interactive time scale within [SimConstants.MinTimeScale, SimConstants.MaxTimeScale].</summary>
+        /// <param name="scale">Positive time scale; changes how many steps a frame runs, never DeltaTime.</param>
         void SetTimeScale(double scale);
         /// <summary>Executes exactly one fixed step.</summary>
         void StepOnce();

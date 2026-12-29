@@ -80,6 +80,11 @@ namespace RoboSim.App
                 WaypointDeleteType, WaypointMoveType, ScenarioLoadType, TelemetryExportType,
                 FocusObjectType, InteractPickType, StepJumpType);
 
+            // Stage D / #126: time scale is validated before replying so invalid values get a
+            // command.result failure instead of being silently ignored; it changes only how many
+            // fixed steps a frame runs, never Δt.
+            _hub.RegisterCommand(SimTimeScaleType, HandleTimeScale);
+
             // W5/Q25: camera.set is a real orbit position intent mapped onto the Cinemachine
             // virtual camera, applied immediately (presentation state, not simulation state).
             // Only when no camera service is injected does the legacy acknowledged no-op remain.
@@ -105,6 +110,7 @@ namespace RoboSim.App
         private const string SimPauseType = BridgeProtocol.SimPauseType;
         private const string SimStepType = BridgeProtocol.SimStepType;
         private const string SimResetType = BridgeProtocol.SimResetType;
+        private const string SimTimeScaleType = BridgeProtocol.SimTimeScaleType;
         private const string JogStartType = BridgeProtocol.JogStartType;
         private const string JogStopType = BridgeProtocol.JogStopType;
         private const string ProgramPlayType = BridgeProtocol.ProgramPlayType;
@@ -153,7 +159,7 @@ namespace RoboSim.App
                 if (BridgePayloadReader.TryCreate(command.Payload, out reader, out _) &&
                     reader.TryGetInt("count", out int parsed) && parsed > 0)
                 {
-                    count = Math.Min(parsed, SimConstants.MaxSubSteps);
+                    count = Math.Min(parsed, SimConstants.MaxSubStepsAtScale(_host.Clock.TimeScale));
                 }
                 for (int i = 0; i < count; i++) { _host.Clock.StepOnce(); }
                 return true;
@@ -216,6 +222,29 @@ namespace RoboSim.App
             // acknowledged; their domain effects are owned by their respective modules and are
             // deliberately no-ops here rather than fabricated state (AR-10 / P-27).
             return true;
+        }
+
+        /// <summary>
+        /// Stage D / #126: applies <c>sim.timeScale {scale}</c> (0.25–8). Out-of-range or malformed
+        /// payloads are rejected with <c>ERR-M11-001</c> so the page can surface a stable failure.
+        /// </summary>
+        private CommandResult HandleTimeScale(BridgeEnvelope envelope)
+        {
+            if (!BridgePayloadReader.TryCreate(envelope.PayloadJson, out BridgePayloadReader reader, out string parseError))
+            {
+                return CommandResult.Failure(envelope.Id, RoboSim.Core.Diagnostics.ErrorCodes.M11MalformedMessage,
+                    "Payload of 'sim.timeScale' rejected: " + parseError + ".");
+            }
+            if (!reader.TryGetDouble("scale", out double scale)
+                || double.IsNaN(scale) || double.IsInfinity(scale)
+                || scale < SimConstants.MinTimeScale || scale > SimConstants.MaxTimeScale)
+            {
+                return CommandResult.Failure(envelope.Id, RoboSim.Core.Diagnostics.ErrorCodes.M11MalformedMessage,
+                    "Payload of 'sim.timeScale' requires scale in ["
+                    + SimConstants.MinTimeScale + ", " + SimConstants.MaxTimeScale + "].");
+            }
+            _host.Clock.SetTimeScale(scale);
+            return CommandResult.Success(envelope.Id);
         }
 
         /// <summary>
@@ -367,6 +396,8 @@ namespace RoboSim.App
                 { "simTime", _host.Clock.SimulationTime },
                 { "paused", _host.Clock.State != SimulationState.Running },
                 { "timeScale", _host.Clock.TimeScale },
+                { "lastSubSteps", _host.Clock.LastSubSteps },
+                { "droppedFrames", _host.Clock.DroppedFrames },
                 { "robot", robot },
                 {
                     "bridge", new Dictionary<string, object>

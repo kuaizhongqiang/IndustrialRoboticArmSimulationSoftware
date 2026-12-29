@@ -86,7 +86,7 @@ export const ALL_TYPES: readonly MessageType[] = [
 ];
 
 export type Direction = 'bidirectional' | 'downstream' | 'upstream';
-export type MessageKind = 'command' | 'fact' | 'handshake' | 'idempotent' | 'query' | 'result';
+export type MessageKind = 'command' | 'fact' | 'handshake' | 'query' | 'result';
 export type MessageChannel = 'both' | 'cli' | 'web';
 export type Permission = 'control' | 'read';
 
@@ -127,7 +127,7 @@ export const MESSAGE_META = {
   'sim.reset': { dir: 'upstream', kind: 'command', channel: 'both', permission: 'control', requiresId: true, resultType: 'command.result' },
   'sim.resume': { dir: 'upstream', kind: 'command', channel: 'both', permission: 'control', requiresId: true, resultType: 'command.result' },
   'sim.step': { dir: 'upstream', kind: 'command', channel: 'both', permission: 'control', requiresId: true, resultType: 'command.result' },
-  'sim.timeScale': { dir: 'upstream', kind: 'idempotent', channel: 'web', permission: 'control' },
+  'sim.timeScale': { dir: 'upstream', kind: 'command', channel: 'web', permission: 'control', requiresId: true, resultType: 'command.result' },
   'state.query': { dir: 'upstream', kind: 'query', channel: 'both', permission: 'read' },
   'state.snapshot': { dir: 'downstream', kind: 'fact', channel: 'both', permission: 'read' },
   'step.jump': { dir: 'upstream', kind: 'command', channel: 'cli', permission: 'control', requiresId: true, resultType: 'command.result' },

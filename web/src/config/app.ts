@@ -100,6 +100,7 @@ export const WEB_CAPABILITIES = [
   'sim.resume',
   'sim.step',
   'sim.reset',
+  'sim.timeScale',
   'camera.set',
   'focus.object',
   'jog.start',

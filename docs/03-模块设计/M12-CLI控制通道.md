@@ -50,7 +50,7 @@ robo-cli doctor                             # 环境自检（.NET 版本、Core 
 
    说明：本条原写"逐位一致（FR-M12-06）"，编号与措辞均误——FR-M12-06 是命令幂等，导出一致性为 FR-M12-03。阶段 C（P-25/#120）起明确跨运行时不做逐字节承诺，改为上述两层口径。
 4. 无头模式不启用渲染相关模块；`--scenario`/`--program` 启用 `RoboSim.World.Collision.CpuCollisionWorld`（不依赖 `Physics.Overlap*`），与引擎共用同一套 `CollisionShape`/`RobotColliderDescriptor` 描述与 `<model>.colliders.json` 几何。`doctor` 报告 `collisionQuery.enabled=true` 与后端类型；仅兼容的 `--model` 合成模式声明 `degraded=collision_query_disabled`。
-5. 场景模式的无头装配由 `cli/Simulation/HeadlessSimulationRunner.cs` 完成：`CpuCollisionWorld` + `RobotColliderGeometryLoader` + `ScenarioSceneObjectRegistrar` + `SimulationHost` + `ProgramPlayer/SafetyGuard` + `TelemetryRecorder`，并与引擎端 `GlobalSimulationMgr` 使用同一 `ScenarioMetrics`（cycle_time/cycle_id）口径。`Tools/test-cli.mjs` 是 CLI 集成门禁（三工况 + 程序回放 + 确定性 + 错误码）。
+5. 场景模式的无头装配由 `cli/Simulation/HeadlessSimulationRunner.cs` 完成：`CpuCollisionWorld` + `RobotColliderGeometryLoader` + `ScenarioSceneObjectRegistrar` + `SimulationHost` + `ProgramPlayer/SafetyGuard` + `TelemetryRecorder`，并与引擎端 `GlobalSimulationMgr` 使用同一 `ScenarioMetrics`（cycle_time/cycle_id）口径。无头全速循环由 `RoboSim.App.Bootstrap.SimulationRunner.RunUntil(host, until, stepBudget)` 以 1× 固定步直接驱动同一 `SimulationHost.Tick`（与逐帧运行同 `FrameIndex` 逐字节一致，阶段 D #126）。`Tools/test-cli.mjs` 是 CLI 集成门禁（三工况 + 程序回放 + 确定性 + 错误码）。
 
 **两后端为何能一致**：引擎侧 `CollisionWorld`（Unity Physics，float）与 CPU 侧 `CpuCollisionWorld`（解析几何，double）消费同一描述符与导出的碰撞 JSON；`CollisionBackendParityTests` 在真实机型随机姿态与 3×3 形状对上断言接触判定一致、最大穿透深度差 ≤ 1e-3 m；同工况导出按 #120 容差口径比对（`PickAndPlace` / `Welding` 已实测通过）。CPU 后端用于无头/WebGL 可切换路径，不依赖 `Physics.SyncTransforms`。
 

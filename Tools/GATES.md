@@ -45,7 +45,7 @@ PlayMode 全量：mode=PlayMode
 - 既有：`Assets/Tests/PlayMode/BootstrapLifecycleTests.cs`（0_Setup→1_MainContent→卸载 0_Setup；失败路径；持久场景保护）、`Phase2RuntimeTests.cs`（相机/orbit/camera.set/工况切换/桥协程刷出）、`Assets/Tests/EditMode/Refactor/Phase2DataAssetsTests.cs`（GlobalDataMgr / GlobalAssetsMgr）、`Phase2ArchitectureTests.cs`（orbit 纯模型、桥调度、结构断言）。
 
 阶段 C 测试体系补充（P-26/#121）：
-- EditMode `Assets/Tests/EditMode/Bridge/BridgeCommandCoverageTests.cs`：遍历 `BridgeProtocol.CommandTypes` 全部 20 条命令经真实 `BridgeHub` + `SimulationBridgeAdapter` 发一遍，断言命令回执 `ok=true` 且不出现 `bridge.no_handler`；另断言 `state.snapshot` 20 Hz 节流与暂停时 `alert.raise` 不丢失。
+- EditMode `Assets/Tests/EditMode/Bridge/BridgeCommandCoverageTests.cs`：遍历 `BridgeProtocol.CommandTypes` 全部 21 条命令经真实 `BridgeHub` + `SimulationBridgeAdapter` 发一遍，断言命令回执 `ok=true` 且不出现 `bridge.no_handler`；另断言 `state.snapshot` 20 Hz 节流与暂停时 `alert.raise` 不丢失。
 - EditMode `Assets/Tests/EditMode/Integration/PerformanceRegressionTests.cs`：三类工况 planning/steady 窗口、空 vs 真实碰撞世界、摩擦开关分列，断言步/帧 mean·P95·P99·max 与稳态 0 bytes/step（#119）。
 - EditMode `Assets/Tests/EditMode/Golden/GoldenCsvTests.cs`：三类工况 × 30/60/120/144 FPS × 连续/暂停恢复/单步 golden CSV 哈希（#129）。
 - PlayMode `Assets/Tests/PlayMode/PhaseCMainChainTests.cs`：真实 `0_Setup → 1_MainContent` 主链路（加载→就绪→暂停→单步→telemetry.export 回执并拼出 30 列 CSV）与未知工况加载失败路径（记录错误日志且保留当前工况）。

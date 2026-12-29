@@ -137,6 +137,8 @@ namespace RoboSim.Tests.EditMode.Bridge
                     return "{\"count\":1}";
                 case BridgeProtocol.SimResetType:
                     return "{\"keepProgram\":false}";
+                case BridgeProtocol.SimTimeScaleType:
+                    return "{\"scale\":4.0}";
                 case BridgeProtocol.CameraSetType:
                     return "{\"yaw\":0.1,\"pitch\":-0.2,\"distance\":2.0,\"target\":[0,0,0.8]}";
                 case BridgeProtocol.FocusObjectType:

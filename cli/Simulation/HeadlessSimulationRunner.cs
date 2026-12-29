@@ -319,13 +319,7 @@ namespace RoboSim.Cli.Simulation
                 }
 
                 clock.Start();
-                long guard = 0L;
-                while (scenario.Status == ScenarioStatus.Running && guard < stepBudget)
-                {
-                    // Exactly one fixed step per tick: Tick(Δt) with TimeScale 1 accumulates one Δt.
-                    host.Tick(SimConstants.DeltaTime);
-                    guard++;
-                }
+                SimulationRunner.RunUntil(host, () => scenario.Status != ScenarioStatus.Running, stepBudget);
 
                 outcome.Steps = clock.FrameIndex;
                 outcome.SimulationTimeSeconds = clock.SimulationTime;

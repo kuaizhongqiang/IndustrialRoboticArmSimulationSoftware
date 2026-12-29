@@ -16,6 +16,8 @@ namespace RoboSim.World.Simulation
         private long _frameIndex;
         private double _accumulator;
         private double _timeScale = 1d;
+        private int _lastSubSteps;
+        private long _droppedFrames;
         private Action<double> _stepCallback;
 
         /// <summary>Constructs a clock with an injected log sink.</summary>
@@ -36,6 +38,10 @@ namespace RoboSim.World.Simulation
         public double RenderAlpha => _accumulator / SimConstants.DeltaTime;
         /// <inheritdoc/>
         public double TimeScale => _timeScale;
+        /// <inheritdoc/>
+        public int LastSubSteps => _lastSubSteps;
+        /// <inheritdoc/>
+        public long DroppedFrames => _droppedFrames;
 
         /// <inheritdoc/>
         public void SetStepCallback(Action<double> callback)
@@ -86,14 +92,19 @@ namespace RoboSim.World.Simulation
             _state = SimulationState.Stopped;
             _frameIndex = 0;
             _accumulator = 0d;
+            _lastSubSteps = 0;
+            _droppedFrames = 0L;
         }
 
         /// <inheritdoc/>
         public void SetTimeScale(double scale)
         {
-            if (scale <= 0d || scale > 1d)
+            if (double.IsNaN(scale) || double.IsInfinity(scale)
+                || scale < SimConstants.MinTimeScale || scale > SimConstants.MaxTimeScale)
             {
-                throw new ArgumentOutOfRangeException(nameof(scale), "TimeScale must be in (0,1].");
+                throw new ArgumentOutOfRangeException(nameof(scale),
+                    "TimeScale must be in [" + SimConstants.MinTimeScale + ", "
+                    + SimConstants.MaxTimeScale + "].");
             }
             _timeScale = scale;
         }
@@ -110,6 +121,7 @@ namespace RoboSim.World.Simulation
             {
                 _state = SimulationState.Stepping;
                 ExecuteOneStep();
+                _lastSubSteps = 1;
                 _state = SimulationState.Paused;
             }
         }
@@ -120,24 +132,29 @@ namespace RoboSim.World.Simulation
             if (_state == SimulationState.Stepping)
             {
                 ExecuteOneStep();
+                _lastSubSteps = 1;
                 _state = SimulationState.Paused;
                 return;
             }
             if (_state != SimulationState.Running)
             {
+                _lastSubSteps = 0;
                 return;
             }
 
             double capped = Math.Min(realDeltaTime, SimConstants.MaxRealDelta);
             _accumulator += capped * _timeScale;
 
+            int maxSubSteps = SimConstants.MaxSubStepsAtScale(_timeScale);
             int steps = (int)(_accumulator / SimConstants.DeltaTime);
-            bool clamped = steps > SimConstants.MaxSubSteps;
+            bool clamped = steps > maxSubSteps;
             if (clamped)
             {
-                steps = SimConstants.MaxSubSteps;
+                steps = maxSubSteps;
+                _droppedFrames++;
                 _log.Log(LogSeverity.Warning, ErrorCodes.M9Performance,
-                    "Sub-step budget exceeded; excess real time discarded.");
+                    "Sub-step budget exceeded (scale " + _timeScale + ", cap " + maxSubSteps
+                    + "); excess real time discarded.");
             }
 
             for (int i = 0; i < steps; i++)
@@ -145,6 +162,7 @@ namespace RoboSim.World.Simulation
                 ExecuteOneStep();
             }
 
+            _lastSubSteps = steps;
             _accumulator -= steps * SimConstants.DeltaTime;
             if (clamped)
             {

@@ -77,7 +77,7 @@ agent 若认为需要新规则，**不要**写进自己的入口文件，而应�
 | --- | --- |
 | AR-01 | 仿真时间只能来自 `ISimulationClock.SimulationTime`，且 `SimulationTime = FrameIndex × Δt`，**Δt 固定为 1/240 s**。 |
 | AR-02 | 禁止用 `Time.deltaTime`、`Time.fixedDeltaTime`、`FixedUpdate` 推进仿真；渲染插值用 `RenderAlpha` 单独计算。 |
-| AR-03 | 每个渲染帧最多 `MaxSubSteps = 8` 个子步，`MaxRealDelta = 0.1 s`；超限丢帧并记录，不得静默累积。 |
+| AR-03 | 每个渲染帧最多 `MaxSubStepsAtScale(timeScale)` 个子步（基准 `MaxSubSteps = 8`，随交互倍率 `0.25–8` 线性放大，上限 64；帧预算按子步计数、不读墙钟，保持确定性），`MaxRealDelta = 0.1 s`；超限丢帧并计数（`DroppedFrames`）、不得静默累积。倍率只改变每帧步数，不改变 Δt（AR-01）。 |
 | AR-04 | 核心数学（运动学、动力学、轨迹、碰撞几何）一律 `double`；仅在进入 Transform/Renderer/UI 时转 `float`。 |
 | AR-05 | 运动学与动力学**自研**（解析 IK、RNEA）；Unity 物理只允许做**无状态碰撞查询**（`Overlap*` / `ComputePenetration`），禁止用刚体+关节驱动机械臂。 |
 | AR-06 | 禁止使用 `MeshCollider` 做机器人连杆碰撞体；只用 Capsule / Box / Sphere。 |
